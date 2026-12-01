@@ -1025,6 +1025,11 @@ Ces scripts sont fournis en l'état. Testez toujours dans un environnement hors 
 
 > Remarque : les entrées plus anciennes peuvent faire référence à d'anciens noms de dossiers tels que [`Custom Scripts/`](scripts/Custom%20Scripts/readme.fr.md) et `Testing Scripts/`. Ces noms de chemins reflètent la structure du dépôt au moment de la modification concernée.
 
+### 2026-12-01
+| Modification |
+|--------|
+| [`Remove-PhishingMessage.ps1`](scripts/Exchange/readme.fr.md#remove-phishingmessageps1), moteur Purview : la connexion Security & Compliance passait `-DelegatedOrganization` dès que `-TenantId` était fourni, même hors GDAP. C'est la voie partenaire ; sans relation GDAP le service répond par une page d'erreur HTML et `Connect-IPPSSession` échoue avec `Unexpected character encountered while parsing value: <` - après que l'application Graph temporaire a déjà été créée et supprimée. Désormais uniquement sous GDAP, la même règle que suit `Connect-M365Exchange` |
+| Vérifié : uniquement le contrôle de syntaxe. Pas encore réexécuté sur le tenant où l'échec s'est produit |
 ### 2026-11-17
 | Modification |
 |--------|

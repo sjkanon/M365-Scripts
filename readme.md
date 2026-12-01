@@ -1025,6 +1025,11 @@ These scripts are provided as-is. Always test in a non-production environment be
 
 > Note: Older entries can reference historical folder names such as [`Custom Scripts/`](scripts/Custom%20Scripts/readme.md) and `Testing Scripts/`. These path names reflect the repository structure at the time of that change.
 
+### 2026-12-01
+| Change |
+|--------|
+| [`Remove-PhishingMessage.ps1`](scripts/Exchange/readme.md#remove-phishingmessageps1), Purview engine: the Security & Compliance connect passed `-DelegatedOrganization` whenever `-TenantId` was given, also outside GDAP. That is the partner route; without a GDAP relationship the service answers with an HTML error page and `Connect-IPPSSession` fails with `Unexpected character encountered while parsing value: <` - after the temporary Graph app had already been created and removed. Now only under GDAP, the same rule `Connect-M365Exchange` follows |
+| Verified: syntax check only. Not yet re-run against the tenant where it failed |
 ### 2026-11-17
 | Change |
 |--------|

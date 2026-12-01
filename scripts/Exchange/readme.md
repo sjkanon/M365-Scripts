@@ -1115,7 +1115,7 @@ Engine defaults to `Graph` when `-Mailbox` is given and `Purview` otherwise. Ove
 
 | Engine | Permission |
 |--------|-----------|
-| `Purview` | Membership of the **Search And Purge** role — in practice the *Organization Management* or *eDiscovery Manager* role group in the Purview compliance portal. Connects delegated via `Connect-IPPSSession -EnableSearchOnlySession`, reaching a GDAP customer with `-DelegatedOrganization` (the script's own call, because `Connect-M365Exchange -IncludeCompliance` does not pass `-EnableSearchOnlySession`) |
+| `Purview` | Membership of the **Search And Purge** role — in practice the *Organization Management* or *eDiscovery Manager* role group in the Purview compliance portal. Connects delegated via `Connect-IPPSSession -EnableSearchOnlySession`, the script's own call, so no Exchange Online session is opened alongside it. A GDAP customer is reached with `-DelegatedOrganization`; outside GDAP you land in the tenant of the account you sign in with, so sign in with an admin of the target tenant - `-TenantId` does not redirect the Purview sign-in there |
 | `Graph` | App-only `Mail.ReadWrite` by default — **you do not have to arrange this yourself**, see the three routes below. Or `-Delegated` with Full Access on the target mailboxes |
 
 **How the Graph engine (and `-VerifyWithGraph`) gets its access**

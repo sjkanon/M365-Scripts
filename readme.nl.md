@@ -1025,6 +1025,11 @@ Deze scripts worden geleverd zoals ze zijn. Test altijd in een niet-productieomg
 
 > Opmerking: oudere vermeldingen kunnen verwijzen naar historische mapnamen zoals [`Custom Scripts/`](scripts/Custom%20Scripts/readme.nl.md) en `Testing Scripts/`. Die padnamen geven de structuur van de repository weer op het moment van die wijziging.
 
+### 2026-12-01
+| Wijziging |
+|--------|
+| [`Remove-PhishingMessage.ps1`](scripts/Exchange/readme.nl.md#remove-phishingmessageps1), Purview-engine: de Security & Compliance-verbinding gaf `-DelegatedOrganization` mee zodra `-TenantId` was opgegeven, ook buiten GDAP. Dat is de partnerroute; zonder GDAP-relatie antwoordt de dienst met een HTML-foutpagina en faalt `Connect-IPPSSession` met `Unexpected character encountered while parsing value: <` - nadat de tijdelijke Graph-app al was aangemaakt en weer verwijderd. Nu alleen onder GDAP, dezelfde regel die `Connect-M365Exchange` volgt |
+| Gecontroleerd: alleen de syntaxcheck. Nog niet opnieuw gedraaid tegen de tenant waar het faalde |
 ### 2026-11-17
 | Wijziging |
 |--------|
