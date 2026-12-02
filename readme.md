@@ -1031,6 +1031,11 @@ These scripts are provided as-is. Always test in a non-production environment be
 
 > Note: Older entries can reference historical folder names such as [`Custom Scripts/`](scripts/Custom%20Scripts/readme.md) and `Testing Scripts/`. These path names reflect the repository structure at the time of that change.
 
+### 2026-12-02 (4)
+| Change |
+|--------|
+| [`New-OutlookBaselineGPO.ps1`](scripts/RDS/readme.md#new-outlookbaselinegpops1), conflict check: it searched every GPO report for the plain text of each value name, and `Enable` matches `<Enabled>` in every report, so every GPO in the domain was reported as a conflict. Value names now match as whole words, and `Enable`, `SyncWindowSetting`, `DownloadSharedFolders` and `DownloadPublicFolderFavorites` also on their key path or ADMX policy name |
+| Verified: on the customer domain the first run listed all 13 GPOs; the new patterns tested against sample report text (generic `<Enabled>` no hit, extra registry setting and ADMX name hit). Not yet re-run on the domain |
 ### 2026-12-02 (3)
 | Change |
 |--------|

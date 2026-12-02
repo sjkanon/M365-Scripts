@@ -153,11 +153,21 @@ if ($LinkTo) {
 
 # ---------------- Conflicts ----------------
 Write-Host "`nOther GPOs that set the same values:" -ForegroundColor Cyan
-$names = @($policies.Name) + @($prefs.Name) | Select-Object -Unique
+# What a value looks like in a GPO report: the value name as a whole word, or the ADMX display name.
+# 'Enable' alone matches every report (<Enabled>), so that one is only matched with its key or policy name.
+$patterns = [ordered]@{
+    'Enable'                         = 'Cached Mode\\Enable(?!\w)|Use Cached Exchange Mode for new and existing Outlook profiles'
+    'SyncWindowSetting'              = '(?<!\w)SyncWindowSetting(?!\w)|Cached Exchange Mode Sync Settings'
+    'DownloadSharedFolders'          = '(?<!\w)DownloadSharedFolders(?!\w)|Download shared non-mail folders'
+    'DownloadPublicFolderFavorites'  = '(?<!\w)DownloadPublicFolderFavorites(?!\w)|Download Public Folder Favorites'
+}
+foreach ($n in @($policies.Name) + @($prefs.Name) | Select-Object -Unique) {
+    if (-not $patterns.Contains($n)) { $patterns[$n] = "(?<!\w)$([regex]::Escape($n))(?!\w)" }
+}
 $found = $false
 foreach ($other in Get-GPO -All | Where-Object DisplayName -ne $GpoName) {
     $xml = Get-GPOReport -Guid $other.Id -ReportType Xml
-    $hit = @($names | Where-Object { $xml -match [regex]::Escape($_) })
+    $hit = @($patterns.Keys | Where-Object { $xml -match $patterns[$_] })
     if ($hit) {
         $found = $true
         Write-Host ("  {0}: {1}" -f $other.DisplayName, ($hit -join ', ')) -ForegroundColor Yellow

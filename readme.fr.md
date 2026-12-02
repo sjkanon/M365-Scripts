@@ -1031,6 +1031,11 @@ Ces scripts sont fournis en l'état. Testez toujours dans un environnement hors 
 
 > Remarque : les entrées plus anciennes peuvent faire référence à d'anciens noms de dossiers tels que [`Custom Scripts/`](scripts/Custom%20Scripts/readme.fr.md) et `Testing Scripts/`. Ces noms de chemins reflètent la structure du dépôt au moment de la modification concernée.
 
+### 2026-12-02 (4)
+| Modification |
+|--------|
+| [`New-OutlookBaselineGPO.ps1`](scripts/RDS/readme.fr.md#new-outlookbaselinegpops1), contrôle des conflits : il cherchait dans chaque rapport de GPO le texte brut de chaque nom de valeur, et `Enable` correspond à `<Enabled>` dans chaque rapport, si bien que toutes les GPO du domaine étaient signalées en conflit. Les noms de valeur sont maintenant recherchés comme mots entiers, et `Enable`, `SyncWindowSetting`, `DownloadSharedFolders` et `DownloadPublicFolderFavorites` aussi sur leur chemin de registre ou leur nom de stratégie ADMX |
+| Vérifié : sur le domaine du client, la première exécution listait les 13 GPO ; les nouveaux motifs testés sur un extrait de rapport (`<Enabled>` générique sans correspondance, paramètre de registre supplémentaire et nom ADMX avec correspondance). Pas encore relancé sur le domaine |
 ### 2026-12-02 (3)
 | Modification |
 |--------|

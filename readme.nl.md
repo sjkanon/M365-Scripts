@@ -1031,6 +1031,11 @@ Deze scripts worden geleverd zoals ze zijn. Test altijd in een niet-productieomg
 
 > Opmerking: oudere vermeldingen kunnen verwijzen naar historische mapnamen zoals [`Custom Scripts/`](scripts/Custom%20Scripts/readme.nl.md) en `Testing Scripts/`. Die padnamen geven de structuur van de repository weer op het moment van die wijziging.
 
+### 2026-12-02 (4)
+| Wijziging |
+|--------|
+| [`New-OutlookBaselineGPO.ps1`](scripts/RDS/readme.nl.md#new-outlookbaselinegpops1), conflictcontrole: die zocht in elk GPO-rapport naar de letterlijke tekst van elke waardenaam, en `Enable` komt overeen met `<Enabled>` in elk rapport, waardoor elke GPO in het domein als conflict werd gemeld. Waardenamen worden nu als heel woord gezocht, en `Enable`, `SyncWindowSetting`, `DownloadSharedFolders` en `DownloadPublicFolderFavorites` ook op hun registerpad of ADMX-beleidsnaam |
+| Geverifieerd: op het klantdomein meldde de eerste run alle 13 GPO's; de nieuwe patronen getest op voorbeeldtekst uit een rapport (algemene `<Enabled>` geen treffer, extra registerinstelling en ADMX-naam wel). Nog niet opnieuw op het domein gedraaid |
 ### 2026-12-02 (3)
 | Wijziging |
 |--------|
