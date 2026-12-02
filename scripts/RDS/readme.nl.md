@@ -13,6 +13,7 @@ Scripts voor diagnose, monitoring en het klaarmaken van RDP- / RD Web Access-inf
 | Script | Omschrijving |
 |--------|-------------|
 | [`Test-RDSDiagnostics.ps1`](Test-RDSDiagnostics.ps1) ([docs](#test-rdsdiagnosticsps1)) | Eenmalige gezondheidscontrole — services, configuratie, certificaten, gebruikersaccount, eventlogs |
+| [`New-OutlookBaselineGPO.ps1`](New-OutlookBaselineGPO.ps1) ([docs](#new-outlookbaselinegpops1)) | Maakt of werkt een gebruikers-GPO bij met een best-practice baseline voor klassieke Outlook op sessiehosts: gedeelde mailboxen online, AutoDiscover rechtstreeks naar Microsoft 365, geen migratie naar nieuwe Outlook; eerst `-WhatIf` |
 | [`Test-OutlookSharedMailboxes.ps1`](Test-OutlookSharedMailboxes.ps1) ([docs](#test-outlooksharedmailboxesps1)) | Waarom gedeelde mailboxen niet meer bijwerken in klassieke Outlook — per aangemelde gebruiker: cached-mode-beleid, AutoDiscover-overrides, leeftijd en vrije ruimte van de OST, Office-build, FSLogix-/Outlook-events (alleen lezen) |
 | [`Watch-RDSLive.ps1`](Watch-RDSLive.ps1) ([docs](#watch-rdsliveps1)) | Realtime monitor van sessie- en licentie-events |
 | [`Get-FSlogix-errors.ps1`](Get-FSlogix-errors.ps1) ([docs](#get-fslogix-errorsps1)) | Diagnose van FSLogix- / Azure Files-profielen op een AVD-sessiehost |
@@ -60,6 +61,50 @@ Achterhaalt waarom gebruikers zich niet kunnen aanmelden op een RDP- of RD Web A
 ```
 
 De resultaten worden naar de console geschreven en naar een logbestand met tijdstempel in `C:\Temp\`.
+
+---
+
+### New-OutlookBaselineGPO.ps1
+
+Maakt of werkt één gebruikers-GPO bij (standaard `U - Outlook Baseline`) met een best-practice baseline voor klassieke Outlook op RDS-/AVD-sessiehosts. Opnieuw draaien zet de GPO terug op de baseline; bestaande voorkeursitems voor dezelfde waarden worden vervangen, niet verdubbeld. Ondersteunt `-WhatIf`.
+
+| Type | Instelling | Waarom |
+|------|---------|-----|
+| Beleid | Cached Mode `Enable` = 1, `SyncWindowSetting` = `-SyncMonths` | Cached mode met een kleinere OST in FSLogix |
+| Beleid | `CacheOthersMail` = 0, `DownloadSharedFolders` = 0, `DownloadPublicFolderFavorites` = 0 | Gedeelde mailboxen en mappen online: ze werken meteen bij en laten de OST niet groeien |
+| Beleid | `NewOutlookMigrationUserSetting` = 0 | Geen automatische overstap naar nieuwe Outlook |
+| Voorkeur | `ExcludeExplicitO365Endpoint` verwijderen | Alleen voor hybrid; stuurt Outlook om Microsoft 365 heen |
+| Voorkeur | `ExcludeScpLookup` = 1 (niet met `-KeepScpLookup`) | Geen on-prem Exchange: de SCP in AD overslaan |
+| Voorkeur | `ExcludeLastKnownGoodUrl` = 1 (verwijderd met `-NoLastKnownGoodFix`) | Geen foute opgeslagen AutoDiscover-URL hergebruiken (Microsoft-storing 12-13 nov 2026) |
+| Voorkeur | `HideNewOutlookToggle` = 1 | De schakelaar voor nieuwe Outlook verbergen |
+| Voorkeur | Office `DisableHardwareAcceleration` = 1 (niet met `-KeepHardwareAcceleration`) | Geen GPU op de meeste sessiehosts |
+
+Aan het eind toont het andere GPO's die dezelfde waarden zetten, zodat die ontkoppeld of opgeschoond kunnen worden.
+
+**Parameters**
+
+| Parameter | Beschrijving |
+|-----------|-------------|
+| `-GpoName` | Naam van de GPO. Standaard `U - Outlook Baseline` |
+| `-SyncMonths` | Synchronisatievenster van cached mode in maanden (0 = alles). Standaard 6 |
+| `-LinkTo` | DN van de OU om aan te koppelen. Zonder deze parameter wordt de GPO niet gekoppeld |
+| `-KeepScpLookup` | De SCP-lookup aan laten (hybrid, mailboxen nog on-prem) |
+| `-NoLastKnownGoodFix` | `ExcludeLastKnownGoodUrl` verwijderen in plaats van zetten (een paar weken na het herstel) |
+| `-KeepHardwareAcceleration` | Hardwareversnelling in Office aan laten (hosts met een GPU) |
+
+**Voorbeelden**
+
+```powershell
+.\New-OutlookBaselineGPO.ps1 -WhatIf
+.\New-OutlookBaselineGPO.ps1 -LinkTo 'OU=Users,OU=Company,DC=contoso,DC=local'
+.\New-OutlookBaselineGPO.ps1 -NoLastKnownGoodFix
+```
+
+**Opmerkingen**
+
+- Koppel hem aan de OU van de gebruikers, of aan de OU van de sessiehosts met loopback processing aan.
+- Gebruikers moeten afmelden en opnieuw aanmelden (niet alleen de verbinding verbreken), zodat de voorkeuren gelden voordat Outlook start.
+- Controleer de voorkeursitems in GPMC na de eerste run: `Set-GPPrefRegistryValue` met `-Action Delete` is nog niet tegen een live domein getest.
 
 ---
 

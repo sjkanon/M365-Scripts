@@ -13,6 +13,7 @@ Scripts de diagnostic, de supervision et de préparation pour l'infrastructure R
 | Script | Description |
 |--------|-------------|
 | [`Test-RDSDiagnostics.ps1`](Test-RDSDiagnostics.ps1) ([docs](#test-rdsdiagnosticsps1)) | Contrôle d'état ponctuel — services, configuration, certificats, compte utilisateur, journaux d'événements |
+| [`New-OutlookBaselineGPO.ps1`](New-OutlookBaselineGPO.ps1) ([docs](#new-outlookbaselinegpops1)) | Crée ou met à jour une GPO utilisateur avec une base de bonnes pratiques pour Outlook classique sur les hôtes de session : boîtes partagées en ligne, AutoDiscover directement vers Microsoft 365, pas de migration vers le nouvel Outlook ; d'abord `-WhatIf` |
 | [`Test-OutlookSharedMailboxes.ps1`](Test-OutlookSharedMailboxes.ps1) ([docs](#test-outlooksharedmailboxesps1)) | Pourquoi les boîtes partagées ne se mettent plus à jour dans Outlook classique — par utilisateur connecté : stratégie du mode mis en cache, remplacements AutoDiscover, âge et espace libre de l'OST, build Office, événements FSLogix/Outlook (lecture seule) |
 | [`Watch-RDSLive.ps1`](Watch-RDSLive.ps1) ([docs](#watch-rdsliveps1)) | Surveillance en temps réel des événements de session et de licences |
 | [`Get-FSlogix-errors.ps1`](Get-FSlogix-errors.ps1) ([docs](#get-fslogix-errorsps1)) | Diagnostic des profils FSLogix / Azure Files sur un hôte de session AVD |
@@ -60,6 +61,50 @@ Détermine pourquoi les utilisateurs ne peuvent pas se connecter à un serveur R
 ```
 
 Les résultats sont écrits dans la console et dans un fichier journal horodaté dans `C:\Temp\`.
+
+---
+
+### New-OutlookBaselineGPO.ps1
+
+Crée ou met à jour une GPO utilisateur (par défaut `U - Outlook Baseline`) avec une base de bonnes pratiques pour Outlook classique sur les hôtes de session RDS / AVD. La relancer ramène la GPO à la base ; les éléments de préférence existants pour les mêmes valeurs sont remplacés, pas dupliqués. Prend en charge `-WhatIf`.
+
+| Type | Paramètre | Pourquoi |
+|------|---------|-----|
+| Stratégie | Cached Mode `Enable` = 1, `SyncWindowSetting` = `-SyncMonths` | Mode mis en cache avec un OST plus petit dans FSLogix |
+| Stratégie | `CacheOthersMail` = 0, `DownloadSharedFolders` = 0, `DownloadPublicFolderFavorites` = 0 | Boîtes et dossiers partagés en ligne : mis à jour immédiatement, l'OST ne grossit pas |
+| Stratégie | `NewOutlookMigrationUserSetting` = 0 | Pas de bascule automatique vers le nouvel Outlook |
+| Préférence | Supprimer `ExcludeExplicitO365Endpoint` | Réservé à l'hybride ; fait contourner Microsoft 365 par Outlook |
+| Préférence | `ExcludeScpLookup` = 1 (pas avec `-KeepScpLookup`) | Pas d'Exchange sur site : ignorer le SCP dans AD |
+| Préférence | `ExcludeLastKnownGoodUrl` = 1 (supprimé avec `-NoLastKnownGoodFix`) | Ne pas réutiliser une URL AutoDiscover erronée en cache (panne Microsoft 12-13 nov. 2026) |
+| Préférence | `HideNewOutlookToggle` = 1 | Masquer le bouton du nouvel Outlook |
+| Préférence | Office `DisableHardwareAcceleration` = 1 (pas avec `-KeepHardwareAcceleration`) | Pas de GPU sur la plupart des hôtes de session |
+
+À la fin, il liste les autres GPO qui définissent les mêmes valeurs, pour les délier ou les nettoyer.
+
+**Paramètres**
+
+| Paramètre | Description |
+|-----------|-------------|
+| `-GpoName` | Nom de la GPO. Par défaut `U - Outlook Baseline` |
+| `-SyncMonths` | Fenêtre de synchronisation du mode mis en cache en mois (0 = tout). Par défaut 6 |
+| `-LinkTo` | DN de l'OU à laquelle lier la GPO. Sans ce paramètre, la GPO n'est pas liée |
+| `-KeepScpLookup` | Laisser la recherche SCP active (hybride, boîtes encore sur site) |
+| `-NoLastKnownGoodFix` | Supprimer `ExcludeLastKnownGoodUrl` au lieu de le définir (quelques semaines après le rétablissement) |
+| `-KeepHardwareAcceleration` | Laisser l'accélération matérielle d'Office active (hôtes avec GPU) |
+
+**Exemples**
+
+```powershell
+.\New-OutlookBaselineGPO.ps1 -WhatIf
+.\New-OutlookBaselineGPO.ps1 -LinkTo 'OU=Users,OU=Company,DC=contoso,DC=local'
+.\New-OutlookBaselineGPO.ps1 -NoLastKnownGoodFix
+```
+
+**Remarques**
+
+- Liez-la à l'OU des utilisateurs, ou à l'OU des hôtes de session avec le traitement en boucle activé.
+- Les utilisateurs doivent se déconnecter puis se reconnecter (pas seulement fermer la session à distance) pour que les préférences s'appliquent avant le démarrage d'Outlook.
+- Vérifiez les éléments de préférence dans GPMC après la première exécution : `Set-GPPrefRegistryValue` avec `-Action Delete` n'a pas encore été testé sur un domaine réel.
 
 ---
 

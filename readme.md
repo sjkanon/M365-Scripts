@@ -464,6 +464,8 @@ Audit and diagnostic scripts, organised by workload. Self-connecting where appli
   - Event log analysis: failed logons (4625), lockouts (4740), Kerberos failures (4771), session disconnect reasons (20/40)
   - Timestamped log file saved to `C:\Temp\`; `-IncludeEventLogs` for event analysis
 
+- Outlook baseline GPO ([`New-OutlookBaselineGPO.ps1`](scripts/RDS/New-OutlookBaselineGPO.ps1)) — creates or updates one user GPO for classic Outlook on session hosts: shared mailboxes online, AutoDiscover straight to Microsoft 365, no new Outlook migration, no hardware acceleration; `-WhatIf`, lists conflicting GPOs
+
 - Shared mailboxes not updating in classic Outlook ([`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/Test-OutlookSharedMailboxes.ps1)) — per logged-on user on a session host: cached-mode policy (`CacheOthersMail`), AutoDiscover overrides, OST age and free space in the FSLogix container, Office build, Outlook/FSLogix events; read only, CSV + hints
 
 - Real-time RDS monitor ([`Watch-RDSLive.ps1`](scripts/RDS/Watch-RDSLive.ps1)) — polls event logs every N seconds and streams new events to console + log file:
@@ -880,6 +882,7 @@ Every folder has its own [`readme.md`](readme.md) — this tree is a map; follow
     │   ├── <a href="scripts/RDS/Get-M365AppsLog.ps1">Get-M365AppsLog.ps1</a>               ← log collector: apps per user vs. the watchdog
     │   ├── <a href="scripts/RDS/Install-M365AppsWatchdog.ps1">Install-M365AppsWatchdog.ps1</a>      ← install/update the watchdog on the pool, settings kept
     │   ├── <a href="scripts/RDS/Invoke-FSLogixShrink.ps1">Invoke-FSLogixShrink.ps1</a>          ← shrink FSLogix profile disks, check compaction
+    │   ├── <a href="scripts/RDS/New-OutlookBaselineGPO.ps1">New-OutlookBaselineGPO.ps1</a>        ← user GPO: Outlook baseline for session hosts
     │   ├── <a href="scripts/RDS/Repair-M365AppsHost.ps1">Repair-M365AppsHost.ps1</a>           ← repair + test the M365 apps on a host, restart verdict
     │   ├── <a href="scripts/RDS/Test-OutlookSharedMailboxes.ps1">Test-OutlookSharedMailboxes.ps1</a>   ← shared mailboxes stuck in classic Outlook
     │   ├── <a href="scripts/RDS/Test-RDSDiagnostics.ps1">Test-RDSDiagnostics.ps1</a>           ← RDP/RDWeb login failure diagnostics
@@ -1028,6 +1031,11 @@ These scripts are provided as-is. Always test in a non-production environment be
 
 > Note: Older entries can reference historical folder names such as [`Custom Scripts/`](scripts/Custom%20Scripts/readme.md) and `Testing Scripts/`. These path names reflect the repository structure at the time of that change.
 
+### 2026-12-02 (3)
+| Change |
+|--------|
+| New [`New-OutlookBaselineGPO.ps1`](scripts/RDS/readme.md#new-outlookbaselinegpops1): creates or updates one user GPO with a classic Outlook baseline for session hosts - cached mode with a sync window, shared mailboxes/folders online (`CacheOthersMail`/`DownloadSharedFolders` = 0), no new Outlook migration, `ExcludeExplicitO365Endpoint` deleted, `ExcludeScpLookup` and `ExcludeLastKnownGoodUrl` set, new Outlook toggle hidden, Office hardware acceleration off. Idempotent, `-WhatIf`, lists other GPOs that set the same values. Lesson from shared mailboxes that stopped updating after the Microsoft outage of 12-13 Nov 2026 |
+| Verified: syntax check only. Not yet run against a domain; the GPP Delete action needs checking in GPMC after the first run |
 ### 2026-12-02 (2)
 | Change |
 |--------|

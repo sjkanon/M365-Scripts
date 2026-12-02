@@ -833,6 +833,20 @@ $menu = @(
             return $a
         }
     }
+    [PSCustomObject]@{ Key='*'; FKey=$null; Category='Device'
+        Label='OutlookBaselineGPO  — create or update the user GPO with the classic Outlook baseline for session hosts (plan first)'
+        Script="$ROOT\scripts\RDS\New-OutlookBaselineGPO.ps1"
+        Params={
+            $a = @{}
+            $name = Read-Host '  GPO name [U - Outlook Baseline]'
+            if ($name) { $a['GpoName'] = $name }
+            $ou = Read-Host '  Link to OU (DN, empty = do not link)'
+            if ($ou) { $a['LinkTo'] = $ou }
+            if ((Read-Host '  Mailboxes still on-prem / hybrid? (y/N)') -eq 'y') { $a['KeepScpLookup'] = $true }
+            if ((Read-Host '  Plan only (-WhatIf)? (Y/n)') -ne 'n') { $a['WhatIf'] = $true }
+            return $a
+        }
+    }
     [PSCustomObject]@{ Key='-'; FKey=$null; Category='Device'
         Label='OutlookSharedMbx    — why shared mailboxes stop updating in classic Outlook on this session host (read only)'
         Script="$ROOT\scripts\RDS\Test-OutlookSharedMailboxes.ps1"

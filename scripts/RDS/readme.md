@@ -13,6 +13,7 @@ Diagnostic, monitoring and preparation scripts for RDP / RD Web Access and AVD s
 | Script | Description |
 |--------|-------------|
 | [`Test-RDSDiagnostics.ps1`](Test-RDSDiagnostics.ps1) ([docs](#test-rdsdiagnosticsps1)) | One-shot health check — services, config, certs, user account, event logs |
+| [`New-OutlookBaselineGPO.ps1`](New-OutlookBaselineGPO.ps1) ([docs](#new-outlookbaselinegpops1)) | Create or update a user GPO with a best-practice baseline for classic Outlook on session hosts: shared mailboxes online, AutoDiscover straight to Microsoft 365, no new Outlook migration; `-WhatIf` first |
 | [`Test-OutlookSharedMailboxes.ps1`](Test-OutlookSharedMailboxes.ps1) ([docs](#test-outlooksharedmailboxesps1)) | Why shared mailboxes stop updating in classic Outlook — per logged-on user: cached-mode policy, AutoDiscover overrides, OST age and free space, Office build, FSLogix/Outlook events (read only) |
 | [`Watch-RDSLive.ps1`](Watch-RDSLive.ps1) ([docs](#watch-rdsliveps1)) | Real-time session + licensing event monitor |
 | [`Get-FSlogix-errors.ps1`](Get-FSlogix-errors.ps1) ([docs](#get-fslogix-errorsps1)) | FSLogix / Azure Files profile diagnostics on an AVD session host |
@@ -60,6 +61,50 @@ Diagnoses why users cannot log in to an RDP or RD Web Access server.
 ```
 
 Results are written to the console and a timestamped log file in `C:\Temp\`.
+
+---
+
+### New-OutlookBaselineGPO.ps1
+
+Creates or updates one user GPO (default `U - Outlook Baseline`) with a best-practice baseline for classic Outlook on RDS / AVD session hosts. Running it again brings the GPO back to the baseline; existing preference items for the same values are replaced, not duplicated. Supports `-WhatIf`.
+
+| Type | Setting | Why |
+|------|---------|-----|
+| Policy | Cached Mode `Enable` = 1, `SyncWindowSetting` = `-SyncMonths` | Cached mode with a smaller OST in FSLogix |
+| Policy | `CacheOthersMail` = 0, `DownloadSharedFolders` = 0, `DownloadPublicFolderFavorites` = 0 | Shared mailboxes and folders online: they update straight away and do not grow the OST |
+| Policy | `NewOutlookMigrationUserSetting` = 0 | No automatic switch to new Outlook |
+| Preference | Delete `ExcludeExplicitO365Endpoint` | Hybrid-only; sends Outlook around Microsoft 365 |
+| Preference | `ExcludeScpLookup` = 1 (not with `-KeepScpLookup`) | No on-prem Exchange: skip the AD SCP |
+| Preference | `ExcludeLastKnownGoodUrl` = 1 (deleted with `-NoLastKnownGoodFix`) | Do not reuse a bad cached AutoDiscover URL (Microsoft outage 12-13 Nov 2026) |
+| Preference | `HideNewOutlookToggle` = 1 | Hide the new Outlook toggle |
+| Preference | Office `DisableHardwareAcceleration` = 1 (not with `-KeepHardwareAcceleration`) | No GPU on most session hosts |
+
+At the end it lists other GPOs that set the same values, so they can be unlinked or cleaned.
+
+**Parameters**
+
+| Parameter | Description |
+|-----------|-------------|
+| `-GpoName` | GPO name. Default `U - Outlook Baseline` |
+| `-SyncMonths` | Cached mode sync window in months (0 = all). Default 6 |
+| `-LinkTo` | DN of the OU to link to. Without it the GPO is not linked |
+| `-KeepScpLookup` | Leave the SCP lookup on (hybrid, mailboxes still on-prem) |
+| `-NoLastKnownGoodFix` | Delete `ExcludeLastKnownGoodUrl` instead of setting it (a few weeks after recovery) |
+| `-KeepHardwareAcceleration` | Leave Office hardware acceleration on (hosts with a GPU) |
+
+**Examples**
+
+```powershell
+.\New-OutlookBaselineGPO.ps1 -WhatIf
+.\New-OutlookBaselineGPO.ps1 -LinkTo 'OU=Users,OU=Company,DC=contoso,DC=local'
+.\New-OutlookBaselineGPO.ps1 -NoLastKnownGoodFix
+```
+
+**Notes**
+
+- Link it to the OU of the users, or to the OU of the session hosts with loopback processing on.
+- Users have to sign out and back in (not just disconnect) for the preferences to apply before Outlook starts.
+- Check the preference items in GPMC after the first run: `Set-GPPrefRegistryValue` with `-Action Delete` was not tested against a live domain.
 
 ---
 

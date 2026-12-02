@@ -464,6 +464,8 @@ Audit- en diagnosescripts, ingedeeld per workload. Maken waar van toepassing zel
   - Analyse van logboeken: mislukte aanmeldingen (4625), vergrendelingen (4740), Kerberos-fouten (4771), redenen voor verbreken van sessies (20/40)
   - Logbestand met tijdstempel opgeslagen in `C:\Temp\`; `-IncludeEventLogs` voor analyse van gebeurtenissen
 
+- Outlook-baseline-GPO ([`New-OutlookBaselineGPO.ps1`](scripts/RDS/New-OutlookBaselineGPO.ps1)) — maakt of werkt één gebruikers-GPO bij voor klassieke Outlook op sessiehosts: gedeelde mailboxen online, AutoDiscover rechtstreeks naar Microsoft 365, geen migratie naar nieuwe Outlook, geen hardwareversnelling; `-WhatIf`, toont GPO's die botsen
+
 - Gedeelde mailboxen werken niet bij in klassieke Outlook ([`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/Test-OutlookSharedMailboxes.ps1)) — per aangemelde gebruiker op een sessiehost: cached-mode-beleid (`CacheOthersMail`), AutoDiscover-overrides, leeftijd van de OST en vrije ruimte in de FSLogix-container, Office-build, Outlook-/FSLogix-events; alleen lezen, CSV + hints
 
 - Realtime RDS-monitor ([`Watch-RDSLive.ps1`](scripts/RDS/Watch-RDSLive.ps1)) — bevraagt de logboeken elke N seconden en streamt nieuwe gebeurtenissen naar de console + een logbestand:
@@ -880,6 +882,7 @@ Elke map heeft een eigen [`readme.md`](readme.md) — deze boom is een plattegro
     │   ├── <a href="scripts/RDS/Get-M365AppsLog.ps1">Get-M365AppsLog.ps1</a>               ← logverzamelaar: apps per gebruiker vs. de watchdog
     │   ├── <a href="scripts/RDS/Install-M365AppsWatchdog.ps1">Install-M365AppsWatchdog.ps1</a>      ← watchdog op de pool installeren/bijwerken, instellingen behouden
     │   ├── <a href="scripts/RDS/Invoke-FSLogixShrink.ps1">Invoke-FSLogixShrink.ps1</a>          ← FSLogix-profielschijven verkleinen, compressie controleren
+    │   ├── <a href="scripts/RDS/New-OutlookBaselineGPO.ps1">New-OutlookBaselineGPO.ps1</a>        ← gebruikers-GPO: Outlook-baseline voor sessiehosts
     │   ├── <a href="scripts/RDS/Repair-M365AppsHost.ps1">Repair-M365AppsHost.ps1</a>           ← M365-apps op een host herstellen + testen, herstartoordeel
     │   ├── <a href="scripts/RDS/Test-OutlookSharedMailboxes.ps1">Test-OutlookSharedMailboxes.ps1</a>   ← gedeelde mailboxen blijven hangen in klassieke Outlook
     │   ├── <a href="scripts/RDS/Test-RDSDiagnostics.ps1">Test-RDSDiagnostics.ps1</a>           ← diagnose van mislukte RDP-/RDWeb-aanmeldingen
@@ -1028,6 +1031,11 @@ Deze scripts worden geleverd zoals ze zijn. Test altijd in een niet-productieomg
 
 > Opmerking: oudere vermeldingen kunnen verwijzen naar historische mapnamen zoals [`Custom Scripts/`](scripts/Custom%20Scripts/readme.nl.md) en `Testing Scripts/`. Die padnamen geven de structuur van de repository weer op het moment van die wijziging.
 
+### 2026-12-02 (3)
+| Wijziging |
+|--------|
+| Nieuw [`New-OutlookBaselineGPO.ps1`](scripts/RDS/readme.nl.md#new-outlookbaselinegpops1): maakt of werkt één gebruikers-GPO bij met een baseline voor klassieke Outlook op sessiehosts - cached mode met een synchronisatievenster, gedeelde mailboxen/mappen online (`CacheOthersMail`/`DownloadSharedFolders` = 0), geen migratie naar nieuwe Outlook, `ExcludeExplicitO365Endpoint` verwijderd, `ExcludeScpLookup` en `ExcludeLastKnownGoodUrl` gezet, schakelaar voor nieuwe Outlook verborgen, hardwareversnelling in Office uit. Idempotent, `-WhatIf`, toont andere GPO's die dezelfde waarden zetten. Les uit gedeelde mailboxen die niet meer bijwerkten na de Microsoft-storing van 12-13 nov 2026 |
+| Geverifieerd: alleen syntaxcheck. Nog niet tegen een domein gedraaid; de GPP-Delete-actie na de eerste run in GPMC controleren |
 ### 2026-12-02 (2)
 | Wijziging |
 |--------|

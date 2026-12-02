@@ -464,6 +464,8 @@ Scripts d'audit et de diagnostic, classés par charge de travail. Se connectent 
   - Analyse des journaux d'événements : échecs de connexion (4625), verrouillages (4740), échecs Kerberos (4771), raisons de déconnexion de session (20/40)
   - Fichier journal horodaté enregistré dans `C:\Temp\` ; `-IncludeEventLogs` pour l'analyse des événements
 
+- GPO de base Outlook ([`New-OutlookBaselineGPO.ps1`](scripts/RDS/New-OutlookBaselineGPO.ps1)) — crée ou met à jour une GPO utilisateur pour Outlook classique sur les hôtes de session : boîtes partagées en ligne, AutoDiscover directement vers Microsoft 365, pas de migration vers le nouvel Outlook, pas d'accélération matérielle ; `-WhatIf`, liste les GPO en conflit
+
 - Boîtes partagées non mises à jour dans Outlook classique ([`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/Test-OutlookSharedMailboxes.ps1)) — par utilisateur connecté sur un hôte de session : stratégie du mode mis en cache (`CacheOthersMail`), remplacements AutoDiscover, âge de l'OST et espace libre dans le conteneur FSLogix, build Office, événements Outlook/FSLogix ; lecture seule, CSV + pistes
 
 - Moniteur RDS en temps réel ([`Watch-RDSLive.ps1`](scripts/RDS/Watch-RDSLive.ps1)) — interroge les journaux d'événements toutes les N secondes et diffuse les nouveaux événements vers la console + un fichier journal :
@@ -880,6 +882,7 @@ Chaque dossier a son propre [`readme.md`](readme.md) — cette arborescence est 
     │   ├── <a href="scripts/RDS/Get-M365AppsLog.ps1">Get-M365AppsLog.ps1</a>               ← collecteur : applis par utilisateur vs. le watchdog
     │   ├── <a href="scripts/RDS/Install-M365AppsWatchdog.ps1">Install-M365AppsWatchdog.ps1</a>      ← installer/mettre à jour le watchdog sur le pool, paramètres conservés
     │   ├── <a href="scripts/RDS/Invoke-FSLogixShrink.ps1">Invoke-FSLogixShrink.ps1</a>          ← réduire les disques FSLogix, vérifier la compaction
+    │   ├── <a href="scripts/RDS/New-OutlookBaselineGPO.ps1">New-OutlookBaselineGPO.ps1</a>        ← GPO utilisateur : base Outlook pour hôtes de session
     │   ├── <a href="scripts/RDS/Repair-M365AppsHost.ps1">Repair-M365AppsHost.ps1</a>           ← réparer + tester les applis M365 d'un hôte, verdict redémarrage
     │   ├── <a href="scripts/RDS/Test-OutlookSharedMailboxes.ps1">Test-OutlookSharedMailboxes.ps1</a>   ← boîtes partagées bloquées dans Outlook classique
     │   ├── <a href="scripts/RDS/Test-RDSDiagnostics.ps1">Test-RDSDiagnostics.ps1</a>           ← diagnostic des échecs de connexion RDP/RDWeb
@@ -1028,6 +1031,11 @@ Ces scripts sont fournis en l'état. Testez toujours dans un environnement hors 
 
 > Remarque : les entrées plus anciennes peuvent faire référence à d'anciens noms de dossiers tels que [`Custom Scripts/`](scripts/Custom%20Scripts/readme.fr.md) et `Testing Scripts/`. Ces noms de chemins reflètent la structure du dépôt au moment de la modification concernée.
 
+### 2026-12-02 (3)
+| Modification |
+|--------|
+| Nouveau [`New-OutlookBaselineGPO.ps1`](scripts/RDS/readme.fr.md#new-outlookbaselinegpops1) : crée ou met à jour une GPO utilisateur avec une base pour Outlook classique sur les hôtes de session - mode mis en cache avec fenêtre de synchronisation, boîtes/dossiers partagés en ligne (`CacheOthersMail`/`DownloadSharedFolders` = 0), pas de migration vers le nouvel Outlook, `ExcludeExplicitO365Endpoint` supprimé, `ExcludeScpLookup` et `ExcludeLastKnownGoodUrl` définis, bouton du nouvel Outlook masqué, accélération matérielle d'Office désactivée. Idempotent, `-WhatIf`, liste les autres GPO qui définissent les mêmes valeurs. Leçon tirée des boîtes partagées qui ne se mettaient plus à jour après la panne Microsoft du 12-13 nov. 2026 |
+| Vérifié : contrôle de syntaxe uniquement. Pas encore lancé sur un domaine ; vérifier l'action Delete GPP dans GPMC après la première exécution |
 ### 2026-12-02 (2)
 | Modification |
 |--------|
