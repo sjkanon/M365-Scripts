@@ -464,6 +464,8 @@ Audit and diagnostic scripts, organised by workload. Self-connecting where appli
   - Event log analysis: failed logons (4625), lockouts (4740), Kerberos failures (4771), session disconnect reasons (20/40)
   - Timestamped log file saved to `C:\Temp\`; `-IncludeEventLogs` for event analysis
 
+- Shared mailboxes not updating in classic Outlook ([`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/Test-OutlookSharedMailboxes.ps1)) — per logged-on user on a session host: cached-mode policy (`CacheOthersMail`), AutoDiscover overrides, OST age and free space in the FSLogix container, Office build, Outlook/FSLogix events; read only, CSV + hints
+
 - Real-time RDS monitor ([`Watch-RDSLive.ps1`](scripts/RDS/Watch-RDSLive.ps1)) — polls event logs every N seconds and streams new events to console + log file:
   - Session events: logon (21), reconnect (22/25), logoff (23), disconnect (24), logon failed (20), disconnect reason (40) with human-readable reason codes
   - Security: failed RDP logons (4625 type 10), account lockouts (4740)
@@ -879,6 +881,7 @@ Every folder has its own [`readme.md`](readme.md) — this tree is a map; follow
     │   ├── <a href="scripts/RDS/Install-M365AppsWatchdog.ps1">Install-M365AppsWatchdog.ps1</a>      ← install/update the watchdog on the pool, settings kept
     │   ├── <a href="scripts/RDS/Invoke-FSLogixShrink.ps1">Invoke-FSLogixShrink.ps1</a>          ← shrink FSLogix profile disks, check compaction
     │   ├── <a href="scripts/RDS/Repair-M365AppsHost.ps1">Repair-M365AppsHost.ps1</a>           ← repair + test the M365 apps on a host, restart verdict
+    │   ├── <a href="scripts/RDS/Test-OutlookSharedMailboxes.ps1">Test-OutlookSharedMailboxes.ps1</a>   ← shared mailboxes stuck in classic Outlook
     │   ├── <a href="scripts/RDS/Test-RDSDiagnostics.ps1">Test-RDSDiagnostics.ps1</a>           ← RDP/RDWeb login failure diagnostics
     │   ├── <a href="scripts/RDS/Update-SessionHostImage.ps1">Update-SessionHostImage.ps1</a>       ← Teams / Outlook / Copilot fit for FSLogix on the image
     │   ├── <a href="scripts/RDS/Watch-M365Apps.ps1">Watch-M365Apps.ps1</a>                ← watchdog: Teams / Outlook / Copilot, repair, n8n
@@ -1025,6 +1028,11 @@ These scripts are provided as-is. Always test in a non-production environment be
 
 > Note: Older entries can reference historical folder names such as [`Custom Scripts/`](scripts/Custom%20Scripts/readme.md) and `Testing Scripts/`. These path names reflect the repository structure at the time of that change.
 
+### 2026-12-02
+| Change |
+|--------|
+| New [`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/readme.md#test-outlooksharedmailboxesps1): read-only check on a session host for shared mailboxes that stop updating in classic Outlook - per logged-on user the cached-mode policy (`CacheOthersMail`), AutoDiscover overrides, OST age and free space on its volume (FSLogix container full), Office build and Outlook/FSLogix events, with hints. Added to the menu (key `-`) |
+| Verified: syntax check only. Not yet run on a session host |
 ### 2026-12-01
 | Change |
 |--------|

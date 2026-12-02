@@ -13,6 +13,7 @@ Scripts de diagnostic, de supervision et de préparation pour l'infrastructure R
 | Script | Description |
 |--------|-------------|
 | [`Test-RDSDiagnostics.ps1`](Test-RDSDiagnostics.ps1) ([docs](#test-rdsdiagnosticsps1)) | Contrôle d'état ponctuel — services, configuration, certificats, compte utilisateur, journaux d'événements |
+| [`Test-OutlookSharedMailboxes.ps1`](Test-OutlookSharedMailboxes.ps1) ([docs](#test-outlooksharedmailboxesps1)) | Pourquoi les boîtes partagées ne se mettent plus à jour dans Outlook classique — par utilisateur connecté : stratégie du mode mis en cache, remplacements AutoDiscover, âge et espace libre de l'OST, build Office, événements FSLogix/Outlook (lecture seule) |
 | [`Watch-RDSLive.ps1`](Watch-RDSLive.ps1) ([docs](#watch-rdsliveps1)) | Surveillance en temps réel des événements de session et de licences |
 | [`Get-FSlogix-errors.ps1`](Get-FSlogix-errors.ps1) ([docs](#get-fslogix-errorsps1)) | Diagnostic des profils FSLogix / Azure Files sur un hôte de session AVD |
 | [`Invoke-FSLogixShrink.ps1`](Invoke-FSLogixShrink.ps1) ([docs](#invoke-fslogixshrinkps1)) | Réduire les disques de profil FSLogix d'un partage (Invoke-FslShrinkDisk), ou vérifier si FSLogix les compacte lui-même à la déconnexion |
@@ -59,6 +60,34 @@ Détermine pourquoi les utilisateurs ne peuvent pas se connecter à un serveur R
 ```
 
 Les résultats sont écrits dans la console et dans un fichier journal horodaté dans `C:\Temp\`.
+
+---
+
+### Test-OutlookSharedMailboxes.ps1
+
+Cherche pourquoi les boîtes aux lettres partagées ne se mettent plus à jour dans Outlook classique sur un hôte de session RDS / AVD. Lecture seule. À lancer sur l'hôte en tant qu'administrateur pendant que les utilisateurs sont connectés : il lit la ruche de registre de chaque utilisateur connecté et ses fichiers OST.
+
+Par utilisateur : stratégie et préférence du mode Exchange mis en cache (`Enable`, `CacheOthersMail` = « Télécharger les dossiers partagés », `DownloadSharedFolders`, `SyncWindowSetting`), remplacements AutoDiscover, paramètres WAM/identité, nombre/taille/dernière écriture des OST et espace libre sur le volume de l'OST (conteneur FSLogix plein = Outlook arrête de synchroniser sans rien dire). Par hôte : build et canal Office, paramètres FSLogix ODFC, erreurs Outlook et FSLogix dans le journal. Se termine par des pistes.
+
+**Paramètres**
+
+| Paramètre | Description |
+|-----------|-------------|
+| `-Days` | Nombre de jours de journal analysés. Par défaut 7 |
+| `-OutputPath` | Chemin du CSV. Par défaut `.\OutlookSharedMailboxes_<hôte>_<horodatage>.csv` |
+
+**Exemples**
+
+```powershell
+.\Test-OutlookSharedMailboxes.ps1
+Invoke-Command -ComputerName RDS01,RDS02 -FilePath .\Test-OutlookSharedMailboxes.ps1
+```
+
+**Remarques**
+
+- Seuls les utilisateurs dont la ruche est chargée (connectés) sont vérifiés.
+- La solution habituelle à « la boîte partagée ne se met plus à jour » en mode mis en cache : ne plus mettre en cache le courrier des autres via une GPO : Configuration utilisateur › Préférences › Registre, `HKCU\Software\Policies\Microsoft\Office\16.0\Outlook\Cached Mode`, `CacheOthersMail` (DWORD) = `0`. Les boîtes partagées fonctionnent alors en ligne ; redémarrer Outlook.
+- Rien côté client ? Vérifiez FullAccess et le mappage automatique avec [`Test-MailboxPermissions.ps1`](../Exchange/readme.fr.md#test-mailboxpermissionsps1).
 
 ---
 

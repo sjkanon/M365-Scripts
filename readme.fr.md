@@ -464,6 +464,8 @@ Scripts d'audit et de diagnostic, classés par charge de travail. Se connectent 
   - Analyse des journaux d'événements : échecs de connexion (4625), verrouillages (4740), échecs Kerberos (4771), raisons de déconnexion de session (20/40)
   - Fichier journal horodaté enregistré dans `C:\Temp\` ; `-IncludeEventLogs` pour l'analyse des événements
 
+- Boîtes partagées non mises à jour dans Outlook classique ([`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/Test-OutlookSharedMailboxes.ps1)) — par utilisateur connecté sur un hôte de session : stratégie du mode mis en cache (`CacheOthersMail`), remplacements AutoDiscover, âge de l'OST et espace libre dans le conteneur FSLogix, build Office, événements Outlook/FSLogix ; lecture seule, CSV + pistes
+
 - Moniteur RDS en temps réel ([`Watch-RDSLive.ps1`](scripts/RDS/Watch-RDSLive.ps1)) — interroge les journaux d'événements toutes les N secondes et diffuse les nouveaux événements vers la console + un fichier journal :
   - Événements de session : connexion (21), reconnexion (22/25), fermeture de session (23), déconnexion (24), échec de connexion (20), raison de déconnexion (40) avec des codes de raison lisibles
   - Sécurité : échecs de connexion RDP (4625 type 10), verrouillages de compte (4740)
@@ -879,6 +881,7 @@ Chaque dossier a son propre [`readme.md`](readme.md) — cette arborescence est 
     │   ├── <a href="scripts/RDS/Install-M365AppsWatchdog.ps1">Install-M365AppsWatchdog.ps1</a>      ← installer/mettre à jour le watchdog sur le pool, paramètres conservés
     │   ├── <a href="scripts/RDS/Invoke-FSLogixShrink.ps1">Invoke-FSLogixShrink.ps1</a>          ← réduire les disques FSLogix, vérifier la compaction
     │   ├── <a href="scripts/RDS/Repair-M365AppsHost.ps1">Repair-M365AppsHost.ps1</a>           ← réparer + tester les applis M365 d'un hôte, verdict redémarrage
+    │   ├── <a href="scripts/RDS/Test-OutlookSharedMailboxes.ps1">Test-OutlookSharedMailboxes.ps1</a>   ← boîtes partagées bloquées dans Outlook classique
     │   ├── <a href="scripts/RDS/Test-RDSDiagnostics.ps1">Test-RDSDiagnostics.ps1</a>           ← diagnostic des échecs de connexion RDP/RDWeb
     │   ├── <a href="scripts/RDS/Update-SessionHostImage.ps1">Update-SessionHostImage.ps1</a>       ← Teams / Outlook / Copilot compatibles FSLogix sur l'image
     │   ├── <a href="scripts/RDS/Watch-M365Apps.ps1">Watch-M365Apps.ps1</a>                ← watchdog : Teams / Outlook / Copilot, réparation, n8n
@@ -1025,6 +1028,11 @@ Ces scripts sont fournis en l'état. Testez toujours dans un environnement hors 
 
 > Remarque : les entrées plus anciennes peuvent faire référence à d'anciens noms de dossiers tels que [`Custom Scripts/`](scripts/Custom%20Scripts/readme.fr.md) et `Testing Scripts/`. Ces noms de chemins reflètent la structure du dépôt au moment de la modification concernée.
 
+### 2026-12-02
+| Modification |
+|--------|
+| Nouveau [`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/readme.fr.md#test-outlooksharedmailboxesps1) : contrôle en lecture seule sur un hôte de session pour les boîtes partagées qui ne se mettent plus à jour dans Outlook classique - par utilisateur connecté la stratégie du mode mis en cache (`CacheOthersMail`), les remplacements AutoDiscover, l'âge de l'OST et l'espace libre sur son volume (conteneur FSLogix plein), le build Office et les événements Outlook/FSLogix, avec des pistes. Ajouté au menu (touche `-`) |
+| Vérifié : contrôle de syntaxe uniquement. Pas encore lancé sur un hôte de session |
 ### 2026-12-01
 | Modification |
 |--------|

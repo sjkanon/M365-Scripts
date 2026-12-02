@@ -13,6 +13,7 @@ Diagnostic, monitoring and preparation scripts for RDP / RD Web Access and AVD s
 | Script | Description |
 |--------|-------------|
 | [`Test-RDSDiagnostics.ps1`](Test-RDSDiagnostics.ps1) ([docs](#test-rdsdiagnosticsps1)) | One-shot health check — services, config, certs, user account, event logs |
+| [`Test-OutlookSharedMailboxes.ps1`](Test-OutlookSharedMailboxes.ps1) ([docs](#test-outlooksharedmailboxesps1)) | Why shared mailboxes stop updating in classic Outlook — per logged-on user: cached-mode policy, AutoDiscover overrides, OST age and free space, Office build, FSLogix/Outlook events (read only) |
 | [`Watch-RDSLive.ps1`](Watch-RDSLive.ps1) ([docs](#watch-rdsliveps1)) | Real-time session + licensing event monitor |
 | [`Get-FSlogix-errors.ps1`](Get-FSlogix-errors.ps1) ([docs](#get-fslogix-errorsps1)) | FSLogix / Azure Files profile diagnostics on an AVD session host |
 | [`Invoke-FSLogixShrink.ps1`](Invoke-FSLogixShrink.ps1) ([docs](#invoke-fslogixshrinkps1)) | Shrink FSLogix profile disks on a share (Invoke-FslShrinkDisk), or check whether FSLogix compacts them itself at sign-out |
@@ -59,6 +60,34 @@ Diagnoses why users cannot log in to an RDP or RD Web Access server.
 ```
 
 Results are written to the console and a timestamped log file in `C:\Temp\`.
+
+---
+
+### Test-OutlookSharedMailboxes.ps1
+
+Finds out why shared mailboxes stop updating in classic Outlook on an RDS / AVD session host. Read only. Run on the host as administrator while users are signed in: it reads the registry hive of every logged-on user and their OST files.
+
+Per user: Cached Exchange Mode policy and preference (`Enable`, `CacheOthersMail` = "Download shared folders", `DownloadSharedFolders`, `SyncWindowSetting`), AutoDiscover overrides, WAM/identity settings, OST count/size/last write and the free space on the volume that holds the OST (FSLogix container full = Outlook silently stops syncing). Per host: Office build and channel, FSLogix ODFC settings, Outlook and FSLogix errors in the event log. Ends with hints.
+
+**Parameters**
+
+| Parameter | Description |
+|-----------|-------------|
+| `-Days` | Days of event log to scan. Default 7 |
+| `-OutputPath` | CSV path. Default `.\OutlookSharedMailboxes_<host>_<timestamp>.csv` |
+
+**Examples**
+
+```powershell
+.\Test-OutlookSharedMailboxes.ps1
+Invoke-Command -ComputerName RDS01,RDS02 -FilePath .\Test-OutlookSharedMailboxes.ps1
+```
+
+**Notes**
+
+- Only users with a loaded hive (signed in) are checked.
+- The usual fix for "shared mailbox no longer updates" in cached mode is to stop caching other users' mail through a GPO: User Configuration › Preferences › Registry, `HKCU\Software\Policies\Microsoft\Office\16.0\Outlook\Cached Mode`, `CacheOthersMail` (DWORD) = `0`. Shared mailboxes then run online; Outlook restart needed.
+- Nothing on the client? Check FullAccess and automapping with [`Test-MailboxPermissions.ps1`](../Exchange/readme.md#test-mailboxpermissionsps1).
 
 ---
 

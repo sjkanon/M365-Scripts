@@ -818,6 +818,16 @@ $menu = @(
             return $a
         }
     }
+    [PSCustomObject]@{ Key='-'; FKey=$null; Category='Device'
+        Label='OutlookSharedMbx    — why shared mailboxes stop updating in classic Outlook on this session host (read only)'
+        Script="$ROOT\scripts\RDS\Test-OutlookSharedMailboxes.ps1"
+        Params={
+            $a = @{}
+            $days = Read-Host '  Days of event log [7]'
+            if ($days) { $a['Days'] = [int] $days }
+            return $a
+        }
+    }
     [PSCustomObject]@{ Key='+'; FKey=$null; Category='Device'
         Label='M365AppsHostRepair  — repair and test Teams, Outlook, Photos on this session host in one go, and say whether it needs a restart'
         Script="$ROOT\scripts\RDS\Repair-M365AppsHost.ps1"

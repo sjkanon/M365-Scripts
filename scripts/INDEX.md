@@ -4,7 +4,7 @@
 
 Every script in this repository, A-Z, with the folder it lives in. Use your browser's find (Ctrl+F) — this page exists so you do not have to guess which workload folder a script is under.
 
-198 scripts across 57 folders. Regenerate with `pwsh -File scripts/Startup/Update-ScriptIndex.ps1` after adding, renaming or removing one.
+199 scripts across 57 folders. Regenerate with `pwsh -File scripts/Startup/Update-ScriptIndex.ps1` after adding, renaming or removing one.
 
 > Looking for what a category contains rather than a specific script? Start at the [folder overview](readme.md).
 
@@ -185,6 +185,7 @@ Every script in this repository, A-Z, with the folder it lives in. Use your brow
 | [`Test-MailboxSecurityBaseline.ps1`](Office365Toolkit/Exchange/Test-MailboxSecurityBaseline.ps1) | [`Office365Toolkit/Exchange/`](Office365Toolkit/Exchange/readme.md) | Audit mailboxes against a set of Exchange Online security/hygiene baseline settings. |
 | [`Test-MarkdownLinks.ps1`](Startup/Test-MarkdownLinks.ps1) | [`Startup/`](Startup/readme.md) | Check every link in the repository's markdown: files that must exist, and in-page anchors that must match a real heading. |
 | [`Test-OpenVpnDiagnostics.ps1`](Device/Test-OpenVpnDiagnostics.ps1) | [`Device/`](Device/readme.md) | Collect OpenVPN client diagnostics on a Windows endpoint into one timestamped report under C:\Temp. |
+| [`Test-OutlookSharedMailboxes.ps1`](RDS/Test-OutlookSharedMailboxes.ps1) | [`RDS/`](RDS/readme.md) | Find out why shared mailboxes stop updating in classic Outlook on an RDS / AVD session host. |
 | [`Test-Ports.ps1`](Network/Test-Ports.ps1) | [`Network/`](Network/readme.md) | Tests TCP connectivity on one or more ports against a target host. |
 | [`Test-PowerShellSyntax.ps1`](Startup/Test-PowerShellSyntax.ps1) | [`Startup/`](Startup/readme.md) | Parse PowerShell files and report syntax errors, without running any of them. |
 | [`Test-RDSDiagnostics.ps1`](RDS/Test-RDSDiagnostics.ps1) | [`RDS/`](RDS/readme.md) | Diagnose why users cannot log in to an RDP server or RD Web Access server. |

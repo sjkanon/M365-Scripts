@@ -13,6 +13,7 @@ Scripts voor diagnose, monitoring en het klaarmaken van RDP- / RD Web Access-inf
 | Script | Omschrijving |
 |--------|-------------|
 | [`Test-RDSDiagnostics.ps1`](Test-RDSDiagnostics.ps1) ([docs](#test-rdsdiagnosticsps1)) | Eenmalige gezondheidscontrole — services, configuratie, certificaten, gebruikersaccount, eventlogs |
+| [`Test-OutlookSharedMailboxes.ps1`](Test-OutlookSharedMailboxes.ps1) ([docs](#test-outlooksharedmailboxesps1)) | Waarom gedeelde mailboxen niet meer bijwerken in klassieke Outlook — per aangemelde gebruiker: cached-mode-beleid, AutoDiscover-overrides, leeftijd en vrije ruimte van de OST, Office-build, FSLogix-/Outlook-events (alleen lezen) |
 | [`Watch-RDSLive.ps1`](Watch-RDSLive.ps1) ([docs](#watch-rdsliveps1)) | Realtime monitor van sessie- en licentie-events |
 | [`Get-FSlogix-errors.ps1`](Get-FSlogix-errors.ps1) ([docs](#get-fslogix-errorsps1)) | Diagnose van FSLogix- / Azure Files-profielen op een AVD-sessiehost |
 | [`Invoke-FSLogixShrink.ps1`](Invoke-FSLogixShrink.ps1) ([docs](#invoke-fslogixshrinkps1)) | FSLogix-profielschijven op een share verkleinen (Invoke-FslShrinkDisk), of controleren of FSLogix ze zelf comprimeert bij afmelden |
@@ -59,6 +60,34 @@ Achterhaalt waarom gebruikers zich niet kunnen aanmelden op een RDP- of RD Web A
 ```
 
 De resultaten worden naar de console geschreven en naar een logbestand met tijdstempel in `C:\Temp\`.
+
+---
+
+### Test-OutlookSharedMailboxes.ps1
+
+Zoekt uit waarom gedeelde mailboxen niet meer bijwerken in klassieke Outlook op een RDS-/AVD-sessiehost. Alleen lezen. Draai het als beheerder op de host terwijl gebruikers aangemeld zijn: het leest de registry-hive van elke aangemelde gebruiker en hun OST-bestanden.
+
+Per gebruiker: beleid en voorkeur voor Cached Exchange Mode (`Enable`, `CacheOthersMail` = "Gedeelde mappen downloaden", `DownloadSharedFolders`, `SyncWindowSetting`), AutoDiscover-overrides, WAM-/identiteitsinstellingen, aantal/grootte/laatste schrijfactie van de OST en de vrije ruimte op het volume met de OST (FSLogix-container vol = Outlook stopt stil met synchroniseren). Per host: Office-build en -kanaal, FSLogix ODFC-instellingen, Outlook- en FSLogix-fouten in het eventlog. Eindigt met hints.
+
+**Parameters**
+
+| Parameter | Beschrijving |
+|-----------|-------------|
+| `-Days` | Aantal dagen eventlog. Standaard 7 |
+| `-OutputPath` | Pad voor de CSV. Standaard `.\OutlookSharedMailboxes_<host>_<tijdstempel>.csv` |
+
+**Voorbeelden**
+
+```powershell
+.\Test-OutlookSharedMailboxes.ps1
+Invoke-Command -ComputerName RDS01,RDS02 -FilePath .\Test-OutlookSharedMailboxes.ps1
+```
+
+**Opmerkingen**
+
+- Alleen gebruikers met een geladen hive (aangemeld) worden gecontroleerd.
+- De gebruikelijke oplossing voor "gedeelde mailbox werkt niet meer bij" in cached mode: andermans mail niet meer cachen via een GPO: Gebruikersconfiguratie › Voorkeuren › Register, `HKCU\Software\Policies\Microsoft\Office\16.0\Outlook\Cached Mode`, `CacheOthersMail` (DWORD) = `0`. Gedeelde mailboxen draaien dan online; Outlook herstarten.
+- Niets te zien op de client? Controleer FullAccess en automapping met [`Test-MailboxPermissions.ps1`](../Exchange/readme.nl.md#test-mailboxpermissionsps1).
 
 ---
 

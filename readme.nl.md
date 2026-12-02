@@ -464,6 +464,8 @@ Audit- en diagnosescripts, ingedeeld per workload. Maken waar van toepassing zel
   - Analyse van logboeken: mislukte aanmeldingen (4625), vergrendelingen (4740), Kerberos-fouten (4771), redenen voor verbreken van sessies (20/40)
   - Logbestand met tijdstempel opgeslagen in `C:\Temp\`; `-IncludeEventLogs` voor analyse van gebeurtenissen
 
+- Gedeelde mailboxen werken niet bij in klassieke Outlook ([`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/Test-OutlookSharedMailboxes.ps1)) — per aangemelde gebruiker op een sessiehost: cached-mode-beleid (`CacheOthersMail`), AutoDiscover-overrides, leeftijd van de OST en vrije ruimte in de FSLogix-container, Office-build, Outlook-/FSLogix-events; alleen lezen, CSV + hints
+
 - Realtime RDS-monitor ([`Watch-RDSLive.ps1`](scripts/RDS/Watch-RDSLive.ps1)) — bevraagt de logboeken elke N seconden en streamt nieuwe gebeurtenissen naar de console + een logbestand:
   - Sessiegebeurtenissen: aanmelden (21), opnieuw verbinden (22/25), afmelden (23), verbreken (24), aanmelden mislukt (20), reden van verbreken (40) met leesbare redencodes
   - Beveiliging: mislukte RDP-aanmeldingen (4625 type 10), accountvergrendelingen (4740)
@@ -879,6 +881,7 @@ Elke map heeft een eigen [`readme.md`](readme.md) — deze boom is een plattegro
     │   ├── <a href="scripts/RDS/Install-M365AppsWatchdog.ps1">Install-M365AppsWatchdog.ps1</a>      ← watchdog op de pool installeren/bijwerken, instellingen behouden
     │   ├── <a href="scripts/RDS/Invoke-FSLogixShrink.ps1">Invoke-FSLogixShrink.ps1</a>          ← FSLogix-profielschijven verkleinen, compressie controleren
     │   ├── <a href="scripts/RDS/Repair-M365AppsHost.ps1">Repair-M365AppsHost.ps1</a>           ← M365-apps op een host herstellen + testen, herstartoordeel
+    │   ├── <a href="scripts/RDS/Test-OutlookSharedMailboxes.ps1">Test-OutlookSharedMailboxes.ps1</a>   ← gedeelde mailboxen blijven hangen in klassieke Outlook
     │   ├── <a href="scripts/RDS/Test-RDSDiagnostics.ps1">Test-RDSDiagnostics.ps1</a>           ← diagnose van mislukte RDP-/RDWeb-aanmeldingen
     │   ├── <a href="scripts/RDS/Update-SessionHostImage.ps1">Update-SessionHostImage.ps1</a>       ← Teams / Outlook / Copilot geschikt voor FSLogix op de image
     │   ├── <a href="scripts/RDS/Watch-M365Apps.ps1">Watch-M365Apps.ps1</a>                ← watchdog: Teams / Outlook / Copilot, herstel, n8n
@@ -1025,6 +1028,11 @@ Deze scripts worden geleverd zoals ze zijn. Test altijd in een niet-productieomg
 
 > Opmerking: oudere vermeldingen kunnen verwijzen naar historische mapnamen zoals [`Custom Scripts/`](scripts/Custom%20Scripts/readme.nl.md) en `Testing Scripts/`. Die padnamen geven de structuur van de repository weer op het moment van die wijziging.
 
+### 2026-12-02
+| Wijziging |
+|--------|
+| Nieuw [`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/readme.nl.md#test-outlooksharedmailboxesps1): controle (alleen lezen) op een sessiehost voor gedeelde mailboxen die niet meer bijwerken in klassieke Outlook - per aangemelde gebruiker het cached-mode-beleid (`CacheOthersMail`), AutoDiscover-overrides, leeftijd van de OST en vrije ruimte op het volume (FSLogix-container vol), Office-build en Outlook-/FSLogix-events, met hints. In het menu (toets `-`) |
+| Geverifieerd: alleen syntaxcheck. Nog niet op een sessiehost gedraaid |
 ### 2026-12-01
 | Wijziging |
 |--------|
