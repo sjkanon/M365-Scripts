@@ -12,7 +12,38 @@ Supervision d'Active Directory Domain Services on-premise — par opposition à 
 
 | Script | Description |
 |--------|-------------|
+| [`Export-GPOInventory.ps1`](Export-GPOInventory.ps1) ([docs](#export-gpoinventoryps1)) | Exporte chaque GPO : liaisons, état, dates et paramètres (modèles d'administration, registre GPP, autres extensions) en CSV + HTML, RSoP facultatif pour un utilisateur sur un serveur |
 | [`Watch-ADAccountLockouts.ps1`](Watch-ADAccountLockouts.ps1) ([docs](#watch-adaccountlockoutsps1)) | Surveiller AD toutes les 20 minutes pour détecter les comptes utilisateurs verrouillés, en ne journalisant que les nouveaux verrouillages |
+
+---
+
+### Export-GPOInventory.ps1
+
+Exporte chaque GPO du domaine, en lecture seule. À lancer sur un DC ou une machine avec RSAT Stratégie de groupe (GPMC).
+
+Écrit dans un dossier : `GPO-Overview.csv` (une ligne par GPO : état, création/modification, filtre WMI, liaisons avec désactivée/appliquée, non liée, description), `GPO-Settings.csv` (une ligne par paramètre : stratégie des modèles d'administration avec état et catégorie, élément de registre GPP avec action/clé/valeur/données, et pour chaque autre extension les noms des éléments qu'elle contient), `AllGPOs.html`, et un rapport GPMC par GPO dans `Reports\`. Avec `-RsopComputer` et `-RsopUser`, aussi le jeu de stratégies résultant (RSoP) de cet utilisateur sur ce serveur, bouclage compris.
+
+**Paramètres**
+
+| Paramètre | Description |
+|-----------|-------------|
+| `-OutputPath` | Dossier d'export. Par défaut `.\GPOInventory_<domaine>_<horodatage>` |
+| `-Search` | Texte à chercher dans chaque rapport de GPO, p. ex. le nom d'une valeur de registre ; liste les GPO qui le contiennent |
+| `-RsopComputer` | Serveur pour lequel le RSoP est généré (avec `-RsopUser`) |
+| `-RsopUser` | `DOMAINE\utilisateur` qui s'est connecté au moins une fois sur ce serveur |
+
+**Exemples**
+
+```powershell
+.\Export-GPOInventory.ps1
+.\Export-GPOInventory.ps1 -Search 'ExcludeExplicitO365Endpoint'
+.\Export-GPOInventory.ps1 -RsopComputer RDS01 -RsopUser 'CONTOSO\jdoe'
+```
+
+**Remarques**
+
+- Les CSV utilisent `;` comme séparateur pour s'ouvrir directement dans un Excel néerlandais/belge.
+- `GPO-Overview.csv` trié sur `Modified` montre ce qui a changé autour d'un incident.
 
 ---
 

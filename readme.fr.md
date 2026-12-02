@@ -38,7 +38,7 @@ Chaque charge de travail a son propre dossier sous [`scripts/`](scripts/readme.f
 
 | Dossier | Description |
 |--------|-------------|
-| [`ActiveDirectory/`](scripts/ActiveDirectory/readme.fr.md) | Surveillance d'AD DS sur site (surveillance des verrouillages de compte) — cible directement un DC/serveur de fichiers, pas Entra ID |
+| [`ActiveDirectory/`](scripts/ActiveDirectory/readme.fr.md) | Surveillance d'AD DS sur site (surveillance des verrouillages de compte, inventaire des GPO) — cible directement un DC/serveur de fichiers, pas Entra ID |
 | [`Azure/`](scripts/Azure/readme.fr.md) | Gestion des VM Azure IaaS (conversion du contrôleur de disque) — cible directement Azure via `Az`, pas le tenant M365 |
 | [`Entra/`](scripts/Entra/readme.fr.md) | Cycle de vie des utilisateurs, attribution des responsables, rapports de licences, référentiel Conditional Access, fenêtres CA temporaires, codes TAP, audit des groupes M365 (Microsoft Graph) |
 | [`Exchange/`](scripts/Exchange/readme.fr.md) | Migration/droits des calendriers, groupes de distribution, audits des boîtes aux lettres/calendriers/DKIM/transferts |
@@ -1028,6 +1028,11 @@ Ces scripts sont fournis en l'état. Testez toujours dans un environnement hors 
 
 > Remarque : les entrées plus anciennes peuvent faire référence à d'anciens noms de dossiers tels que [`Custom Scripts/`](scripts/Custom%20Scripts/readme.fr.md) et `Testing Scripts/`. Ces noms de chemins reflètent la structure du dépôt au moment de la modification concernée.
 
+### 2026-12-02 (2)
+| Modification |
+|--------|
+| Nouveau [`Export-GPOInventory.ps1`](scripts/ActiveDirectory/readme.fr.md#export-gpoinventoryps1) : export en lecture seule de chaque GPO - CSV de synthèse (état, dates, liaisons, filtre WMI, non liée), CSV des paramètres (modèles d'administration, éléments de registre GPP avec action, autres extensions), HTML par GPO et regroupé, RSoP facultatif pour un utilisateur sur un serveur, et `-Search` pour trouver quelle GPO contient une valeur. `GroupPolicy` ajouté à `NotManaged` dans RequiredModules.psd1 (RSAT) |
+| Vérifié : contrôle de syntaxe uniquement. Pas encore lancé sur un domaine |
 ### 2026-12-02
 | Modification |
 |--------|

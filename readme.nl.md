@@ -38,7 +38,7 @@ Elke workload heeft een eigen map onder [`scripts/`](scripts/readme.nl.md), en e
 
 | Map | Omschrijving |
 |--------|-------------|
-| [`ActiveDirectory/`](scripts/ActiveDirectory/readme.nl.md) | Monitoring van on-prem AD DS (bewaking van accountvergrendelingen) — richt zich rechtstreeks op een DC/fileserver, niet op Entra ID |
+| [`ActiveDirectory/`](scripts/ActiveDirectory/readme.nl.md) | Monitoring van on-prem AD DS (bewaking van accountvergrendelingen, GPO-inventaris) — richt zich rechtstreeks op een DC/fileserver, niet op Entra ID |
 | [`Azure/`](scripts/Azure/readme.nl.md) | Beheer van Azure IaaS-VM's (conversie van de schijfcontroller) — richt zich rechtstreeks op Azure via `Az`, niet op de M365-tenant |
 | [`Entra/`](scripts/Entra/readme.nl.md) | Gebruikerslevenscyclus, managers toewijzen, licentierapportage, Conditional Access-baseline, tijdelijke CA-vensters, TAP-codes, audit van M365-groepen (Microsoft Graph) |
 | [`Exchange/`](scripts/Exchange/readme.nl.md) | Agendamigratie/-rechten, distributiegroepen, audits van mailboxen/agenda's/DKIM/doorsturen |
@@ -1028,6 +1028,11 @@ Deze scripts worden geleverd zoals ze zijn. Test altijd in een niet-productieomg
 
 > Opmerking: oudere vermeldingen kunnen verwijzen naar historische mapnamen zoals [`Custom Scripts/`](scripts/Custom%20Scripts/readme.nl.md) en `Testing Scripts/`. Die padnamen geven de structuur van de repository weer op het moment van die wijziging.
 
+### 2026-12-02 (2)
+| Wijziging |
+|--------|
+| Nieuw [`Export-GPOInventory.ps1`](scripts/ActiveDirectory/readme.nl.md#export-gpoinventoryps1): export (alleen lezen) van elke GPO - overzichts-CSV (status, datums, koppelingen, WMI-filter, niet-gekoppeld), instellingen-CSV (Beheersjablonen, GPP-registeritems met actie, andere extensies), HTML per GPO en gebundeld, optioneel RSoP voor één gebruiker op één server, en `-Search` om te vinden welke GPO een waarde bevat. `GroupPolicy` toegevoegd aan `NotManaged` in RequiredModules.psd1 (RSAT) |
+| Geverifieerd: alleen syntaxcheck. Nog niet tegen een domein gedraaid |
 ### 2026-12-02
 | Wijziging |
 |--------|

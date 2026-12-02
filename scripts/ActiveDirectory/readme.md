@@ -12,7 +12,38 @@ On-prem Active Directory Domain Services monitoring — as opposed to [`Entra/`]
 
 | Script | Description |
 |--------|-------------|
+| [`Export-GPOInventory.ps1`](Export-GPOInventory.ps1) ([docs](#export-gpoinventoryps1)) | Export every GPO: links, status, dates and the settings inside (Administrative Templates, GPP registry, other extensions) to CSV + HTML, optional RSoP for one user on one server |
 | [`Watch-ADAccountLockouts.ps1`](Watch-ADAccountLockouts.ps1) ([docs](#watch-adaccountlockoutsps1)) | Monitor AD for locked-out user accounts, log only new lockouts, every 20 minutes |
+
+---
+
+### Export-GPOInventory.ps1
+
+Exports every GPO in the domain, read only. Run on a DC or a machine with RSAT Group Policy (GPMC).
+
+Writes to one folder: `GPO-Overview.csv` (one row per GPO: status, created/modified, WMI filter, links with disabled/enforced, unlinked flag, description), `GPO-Settings.csv` (one row per setting: Administrative Templates policy with state and category, Group Policy Preferences registry item with action/key/value/data, and for every other extension the item names it contains), `AllGPOs.html`, and a GPMC report per GPO under `Reports\`. With `-RsopComputer` and `-RsopUser` it also writes the resultant set of policy for that user on that server, loopback included.
+
+**Parameters**
+
+| Parameter | Description |
+|-----------|-------------|
+| `-OutputPath` | Export folder. Default `.\GPOInventory_<domain>_<timestamp>` |
+| `-Search` | Text to look for in every GPO report, e.g. a registry value name; lists the GPOs that contain it |
+| `-RsopComputer` | Server to build the RSoP for (with `-RsopUser`) |
+| `-RsopUser` | `DOMAIN\user` who has signed in on that server at least once |
+
+**Examples**
+
+```powershell
+.\Export-GPOInventory.ps1
+.\Export-GPOInventory.ps1 -Search 'ExcludeExplicitO365Endpoint'
+.\Export-GPOInventory.ps1 -RsopComputer RDS01 -RsopUser 'CONTOSO\jdoe'
+```
+
+**Notes**
+
+- The CSVs use `;` as delimiter so they open straight in a Dutch/Belgian Excel.
+- `GPO-Overview.csv` sorted on `Modified` shows what changed around an incident.
 
 ---
 

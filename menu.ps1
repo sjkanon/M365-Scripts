@@ -818,6 +818,21 @@ $menu = @(
             return $a
         }
     }
+    [PSCustomObject]@{ Key='/'; FKey=$null; Category='Reporting'
+        Label='GPOInventory        — export every GPO with links, dates and settings to CSV + HTML, optional RSoP (read only, needs RSAT GPMC)'
+        Script="$ROOT\scripts\ActiveDirectory\Export-GPOInventory.ps1"
+        Params={
+            $a = @{}
+            $search = Read-Host '  Search text in GPOs (empty = none)'
+            if ($search) { $a['Search'] = $search }
+            $pc = Read-Host '  RSoP for server (empty = skip)'
+            if ($pc) {
+                $a['RsopComputer'] = $pc
+                $a['RsopUser'] = Read-Host '  RSoP user (DOMAIN\user)'
+            }
+            return $a
+        }
+    }
     [PSCustomObject]@{ Key='-'; FKey=$null; Category='Device'
         Label='OutlookSharedMbx    — why shared mailboxes stop updating in classic Outlook on this session host (read only)'
         Script="$ROOT\scripts\RDS\Test-OutlookSharedMailboxes.ps1"

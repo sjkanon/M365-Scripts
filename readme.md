@@ -38,7 +38,7 @@ Every workload has its own folder under [`scripts/`](scripts/readme.md), and eve
 
 | Folder | Description |
 |--------|-------------|
-| [`ActiveDirectory/`](scripts/ActiveDirectory/readme.md) | On-prem AD DS monitoring (account lockout watcher) — targets a DC/file server directly, not Entra ID |
+| [`ActiveDirectory/`](scripts/ActiveDirectory/readme.md) | On-prem AD DS monitoring (account lockout watcher, GPO inventory) — targets a DC/file server directly, not Entra ID |
 | [`Azure/`](scripts/Azure/readme.md) | Azure IaaS VM management (disk controller conversion) — targets Azure directly via `Az`, not the M365 tenant |
 | [`Entra/`](scripts/Entra/readme.md) | User lifecycle, manager assignment, license reporting, Conditional Access baseline, temporary CA windows, TAP codes, M365 Group audit (Microsoft Graph) |
 | [`Exchange/`](scripts/Exchange/readme.md) | Calendar migration/permissions, distribution groups, mailbox/calendar/DKIM/forwarding audits |
@@ -1028,6 +1028,11 @@ These scripts are provided as-is. Always test in a non-production environment be
 
 > Note: Older entries can reference historical folder names such as [`Custom Scripts/`](scripts/Custom%20Scripts/readme.md) and `Testing Scripts/`. These path names reflect the repository structure at the time of that change.
 
+### 2026-12-02 (2)
+| Change |
+|--------|
+| New [`Export-GPOInventory.ps1`](scripts/ActiveDirectory/readme.md#export-gpoinventoryps1): read-only export of every GPO - overview CSV (status, dates, links, WMI filter, unlinked), settings CSV (Administrative Templates, GPP registry items with action, other extensions), HTML per GPO and combined, optional RSoP for one user on one server, and `-Search` to find which GPO contains a value. `GroupPolicy` added to `NotManaged` in RequiredModules.psd1 (RSAT) |
+| Verified: syntax check only. Not yet run against a domain |
 ### 2026-12-02
 | Change |
 |--------|
