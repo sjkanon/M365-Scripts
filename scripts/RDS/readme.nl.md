@@ -485,8 +485,8 @@ draait. Draai het in een verhoogde PowerShell op de host:
 
 ```powershell
 # Watch-M365Apps.ps1 op een vaste commit - beide regels samen bijwerken
-$commit = '56a3025149d54e702d1d1eacc92f8ba807fb4240'
-$sha256 = 'CC89EE2A92874111501FB47C15E1B3611045BFA149242028F5CBF1B9E6A66FFF'
+$commit = '7e96ac6d0a7e5db30d08f345e9dbf75fc2e3cb6b'
+$sha256 = '5E428FA86E206B197AB65BBE90A108EC62E452FE084E435896E1E3223F012D04'
 $file   = Join-Path $env:TEMP 'Watch-M365Apps.ps1'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Invoke-WebRequest "https://raw.githubusercontent.com/sjkanon/M365-Scripts/$commit/scripts/RDS/Watch-M365Apps.ps1" -OutFile $file -UseBasicParsing
@@ -704,8 +704,8 @@ Plak dit in een PowerShell met verhoogde rechten op de sessiehost, of draai het 
 
 ```powershell
 # Install-M365AppsWatchdog.ps1 at a fixed commit - move both lines together
-$commit = '8d7f10083624353d35b90b4217c5891550e3e9d3'
-$sha256 = '9C082D6C220862970747DC6625FA7CA3D0398E5DC2E7C56C39C2452B08109D2A'
+$commit = 'f806a308639efa2dd1e2a065c9e19ea593e85d22'
+$sha256 = '48C48AD56A9E36196170D4FE8759CC953302245E7135BAB947C0C9F94FC04F11'
 $file   = Join-Path $env:TEMP 'Install-M365AppsWatchdog.ps1'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Invoke-WebRequest "https://raw.githubusercontent.com/sjkanon/M365-Scripts/$commit/scripts/RDS/Install-M365AppsWatchdog.ps1" -OutFile $file -UseBasicParsing
