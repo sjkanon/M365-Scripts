@@ -154,9 +154,9 @@ function Get-Sha256 {
 # scripts come from GitHub at this commit, each refused unless its SHA-256 matches.
 # Move the commit and the hashes together.
 $Pin = @{
-    Commit = '4e7f678b6d2a50efb82c04308cadf32778b5c562'
+    Commit = '7e96ac6d0a7e5db30d08f345e9dbf75fc2e3cb6b'
     Files  = [ordered]@{
-        'Watch-M365Apps.ps1'          = @{ Path = 'scripts/RDS/Watch-M365Apps.ps1';             Hash = '93FDECF67BBFB539F33A283F1F0B2EDBC80133F8359662D70674F43624263EF7' }
+        'Watch-M365Apps.ps1'          = @{ Path = 'scripts/RDS/Watch-M365Apps.ps1';             Hash = '5E428FA86E206B197AB65BBE90A108EC62E452FE084E435896E1E3223F012D04' }
         'Repair-AppxPackageStore.ps1' = @{ Path = 'scripts/Device/Repair-AppxPackageStore.ps1'; Hash = 'B512C5EE1B438AD1BE6D9CF6817F098C41FBEFD1B12EC8810D502D0679126897' }
         'Get-M365AppsLog.ps1'         = @{ Path = 'scripts/RDS/Get-M365AppsLog.ps1';            Hash = '7A77015B171FFFBBDCA60BACE23DD017DE1ED337D8AA2311F5E84CB8F359FA4F' }
         'Repair-M365AppsHost.ps1'     = @{ Path = 'scripts/RDS/Repair-M365AppsHost.ps1';        Hash = '0DD5D7B470A57776915B5E93B5F553190B330477A1BA3EF1762998E9D58B3CD1' }
