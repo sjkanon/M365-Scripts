@@ -1037,6 +1037,7 @@ These scripts are provided as-is. Always test in a non-production environment be
 | [`Watch-M365Apps.ps1`](scripts/RDS/readme.md#watch-m365appsps1): a user on a Photos or Snipping Tool build **older than the host provisions** is now a finding (`OldBuild`), for customers too, and is moved onto the provisioned build in their session (from its own manifest, only while the app is closed, with a cooldown of its own). Before, nothing saw it: on LEM-AVD-4 one user on Photos 2026.11080 (provisioned: 2608.1401) made every registration of Photos fail for four other users at once (`0x80073CF9` / `0x80070490`), and each run re-registered those four for nothing and reported `repair-failed` |
 | Same script: a failed registration that left the user registered and Ok on the current build is no longer re-registered; `OldBuild` does not trigger a host repair; a user repair skipped for the cooldown is shown on screen; the old Photos executable (`Microsoft.Photos.exe`) counts as Photos running |
 | Verified: syntax check only. Not yet run on a session host |
+| Follow-up the same day: the first run on LEM-AVD-4 aborted in the user check (`The property 'Version' cannot be found`) - the `OldBuild` check read `.Version` directly under `Set-StrictMode`, while not every package object Windows returns for another user has it. Now read through `Get-PropertyValue`, as `Status` and `InstallLocation` already were; a package without a version is not judged on its build. Verified: syntax check |
 ### 2026-12-02 (4)
 | Change |
 |--------|
