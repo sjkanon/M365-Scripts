@@ -154,7 +154,7 @@ function Get-Sha256 {
 # scripts come from GitHub at this commit, each refused unless its SHA-256 matches.
 # Move the commit and the hashes together.
 $Pin = @{
-    Commit = '7e96ac6d0a7e5db30d08f345e9dbf75fc2e3cb6b'
+    Commit = 'a097b8fee43332e20e32a861e9fb228d376a099b'
     Files  = [ordered]@{
         'Watch-M365Apps.ps1'          = @{ Path = 'scripts/RDS/Watch-M365Apps.ps1';             Hash = '5E428FA86E206B197AB65BBE90A108EC62E452FE084E435896E1E3223F012D04' }
         'Repair-AppxPackageStore.ps1' = @{ Path = 'scripts/Device/Repair-AppxPackageStore.ps1'; Hash = 'B512C5EE1B438AD1BE6D9CF6817F098C41FBEFD1B12EC8810D502D0679126897' }

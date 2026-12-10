@@ -718,7 +718,7 @@ function Test-UserCurrent {
     foreach ($name in $Entry.Packages) {
         $provisioned = Get-ProvisionedMainPackage $name
         if (-not $provisioned) { continue }
-        $have = @(Get-AppxPackage -User $User -Name $name -ErrorAction SilentlyContinue | ForEach-Object { [version] $_.Version } | Sort-Object -Descending) | Select-Object -First 1
+        $have = @(Get-AppxPackage -User $User -Name $name -ErrorAction SilentlyContinue | ForEach-Object { $v = [string] (Get-PropertyValue $_ 'Version'); if ($v) { [version] $v } } | Sort-Object -Descending) | Select-Object -First 1
         if ($have -and $have -lt $provisioned.Version) { return $false }
     }
     return $true
@@ -1177,26 +1177,31 @@ function Test-UserApp {
     # build - at anyone's sign-in - makes Windows move them on too, fails on them, and
     # fails for everyone signed in (0x80073CF9 with 0x80070490): on LEM-AVD-4 one user
     # on Photos 2026.11080 made Photos 2608.1401 fail for four others at once.
-    if ($Entry.FromDisk) {
-        $provisioned = Get-ProvisionedMainCached $pkg.Name
-        if ($provisioned -and [version] $pkg.Version -lt $provisioned.Version) {
-            New-Finding $Session.Account $Entry.App 'OldBuild' "$($pkg.Version), older than the $($provisioned.Version) this host provisions - registering it fails for everyone signed in while they hold it" $pkg.Name -Sid $Session.Sid -Customer:$customer
+    # Read through Get-PropertyValue, like Status and InstallLocation above: not every
+    # package object Windows returns for another user carries every property, and
+    # $pkg.Version under Set-StrictMode aborted the whole run (LEM-AVD-4, 2026-12-10).
+    $version = [string] (Get-PropertyValue $pkg 'Version')
+    if ($Entry.FromDisk -and $version) {
+        $provisioned = Get-ProvisionedMainCached ([string] (Get-PropertyValue $pkg 'Name'))
+        $want        = Get-PropertyValue $provisioned 'Version'
+        if ($want -and [version] $version -lt [version] $want) {
+            New-Finding $Session.Account $Entry.App 'OldBuild' "$version, older than the $want this host provisions - registering it fails for everyone signed in while they hold it" $Entry.Packages[0] -Sid $Session.Sid -Customer:$customer
             return
         }
     }
     if ($NoLaunch) { return }
 
     $appEntry = Get-AppEntry $pkg
-    if (-not $appEntry) { Write-Warn "$($Entry.App) $($pkg.Version) registered, but its manifest names no executable - not started"; return }
-    if (@(Get-SessionProcess $Session $appEntry.Exe).Count -gt 0) { Write-Ok "$($Entry.App) $($pkg.Version) running"; return }
-    if ($SkipLaunchTest) { Write-Ok "$($Entry.App) $($pkg.Version) registered (not running, launch test off)"; return }
-    if (-not (Test-LaunchWanted $Session $Entry.App)) { Write-Ok "$($Entry.App) $($pkg.Version) registered, not running - not started: closed or not in use"; return }
+    if (-not $appEntry) { Write-Warn "$($Entry.App) $version registered, but its manifest names no executable - not started"; return }
+    if (@(Get-SessionProcess $Session $appEntry.Exe).Count -gt 0) { Write-Ok "$($Entry.App) $version running"; return }
+    if ($SkipLaunchTest) { Write-Ok "$($Entry.App) $version registered (not running, launch test off)"; return }
+    if (-not (Test-LaunchWanted $Session $Entry.App)) { Write-Ok "$($Entry.App) $version registered, not running - not started: closed or not in use"; return }
     if (Test-AppStart $Session $appEntry) {
-        Write-Ok "$($Entry.App) $($pkg.Version) opened for them - they had tried to open it"
+        Write-Ok "$($Entry.App) $version opened for them - they had tried to open it"
         Clear-LaunchWanted $Session $Entry.App
         return
     }
-    New-Finding $Session.Account $Entry.App 'WontStart' "$($pkg.Version) is registered but $($appEntry.Exe).exe did not start or did not stay up" $pkg.Name -Sid $Session.Sid
+    New-Finding $Session.Account $Entry.App 'WontStart' "$version is registered but $($appEntry.Exe).exe did not start or did not stay up" $pkg.Name -Sid $Session.Sid
 }
 
 function Test-UserCopilot {
@@ -1599,7 +1604,7 @@ function Get-UserStatus {
             $running = @($entry.Exe | ForEach-Object { Get-SessionProcess $session ([IO.Path]::GetFileNameWithoutExtension($_)) }).Count -gt 0
             $parts = @()
             if ($pkg) {
-                $parts += [string] $pkg.Version
+                $parts += [string] (Get-PropertyValue $pkg 'Version')
                 $status   = [string] (Get-PropertyValue $pkg 'Status')
                 $location = Get-PropertyValue $pkg 'InstallLocation'
                 if ($status -and $status -ne 'Ok') { $parts += "status $status" }
