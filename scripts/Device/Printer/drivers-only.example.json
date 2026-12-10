@@ -1,0 +1,26 @@
+{
+  "description": "Only printer drivers, no queues: for Point and Print from a print server (or a logon tool such as Envoy) on devices where users are not administrators. Name and version must match the driver on the print server.",
+  "drivers": [
+    {
+      "name": "HP Universal Printing PCL 6",
+      "version": "7.2.0.25780",
+      "inf": "hpcu270u.inf",
+      "install": true,
+      "source": {
+        "type": "githubRelease",
+        "repository": "contoso/printer-drivers",
+        "tag": "latest",
+        "asset": "hp-upd-pcl6-x64-*.zip"
+      }
+    },
+    {
+      "name": "KONICA MINOLTA Universal V4 PCL",
+      "install": true,
+      "source": {
+        "type": "path",
+        "path": "drivers\\konica-minolta-v4.zip"
+      }
+    }
+  ],
+  "printers": []
+}

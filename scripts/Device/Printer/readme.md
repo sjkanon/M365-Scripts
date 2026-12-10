@@ -25,6 +25,7 @@ Built to run unattended after a golden image has provisioned a new server or ses
 | File | Description |
 |------|-------------|
 | [`printers.example.json`](printers.example.json) | Example configuration showing every field and every driver source |
+| [`drivers-only.example.json`](drivers-only.example.json) | Drivers only, no queues: for Point and Print from a print server or with Envoy - see *Drivers only* under Install-Printer |
 
 ---
 
@@ -206,6 +207,37 @@ az vm run-command invoke -g <resource-group> -n <vm> --command-id RunPowerShellS
 - A VM holds **one** Custom Script Extension. If the deployment already uses it for something else, use a managed Run Command (`Microsoft.Compute/virtualMachines/runCommands`) for this instead.
 - A GitHub token for a private driver repository belongs in `protectedSettings` (`-GitHubToken`), never in `settings`, which is readable on the VM.
 - Exit code `1` fails the extension, so a deployment with a printer that could not be installed is visible in the portal; `Install-Printer.log` in `-LogPath` says which one.
+
+**Drivers only, for Point and Print (print server, Envoy)**
+
+On a device where users are not administrators, Windows no longer lets Point and Print install a printer driver since KB5005652 (PrintNightmare, 2021). A user who connects a shared printer from a print server - by hand, from a logon script or through a tool such as [Envoy](https://github.com/j0eyv/Envoy) - gets a UAC prompt or a failed connection. The fix is to install the driver beforehand as SYSTEM; the user then connects the queue. Do **not** set `RestrictDriverInstallationToAdministrators` to `0`: that reopens the hole.
+
+This script does that with a JSON without printers, every driver marked `"install": true` - see [`drivers-only.example.json`](drivers-only.example.json). Two things must match the print server:
+
+- **The name** (`name`), exactly as `Get-PrinterDriver` shows it on the server. A different name is a different driver to Windows, and it fetches that one from the server anyway.
+- **The version** (`version`). If the server has a newer one, the device wants to update, which again needs administrator rights. When you update the driver on the server, raise `version` in the JSON and deploy again.
+
+As an Intune Win32 app: package `Install-Printer.ps1`, the JSON and the driver zips (for a `path` source) together with the Win32 Content Prep Tool.
+
+| Setting | Value |
+|---|---|
+| Install command | `powershell.exe -ExecutionPolicy Bypass -File Install-Printer.ps1 -ConfigPath .\drivers.json -Quiet` |
+| Uninstall command | `cmd.exe /c exit 0` - drivers stay, as with `ensure: absent` |
+| Install behavior | System |
+| Detection | The script below, with the hash of the JSON in the package |
+| Assignment | The device group that also gets the printers |
+
+```powershell
+# Detection: installed with exactly this drivers.json. Compute the hash when packaging:
+#   $t = Get-Content .\drivers.json -Raw -Encoding UTF8
+#   -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($t)) | ForEach-Object { $_.ToString('X2') })
+$expected = '<SHA256 of drivers.json>'
+$marker = Get-ItemProperty -Path 'HKLM:\SOFTWARE\M365-Scripts\InstallPrinter' -Name ConfigSha256 -ErrorAction SilentlyContinue
+if ($marker -and $marker.ConfigSha256 -eq $expected) { 'Installed'; exit 0 }
+exit 1
+```
+
+The script restarts itself as 64-bit (the Intune Management Extension starts 32-bit), so `sysnative` in the command is not needed. Every change to the JSON gives a different hash: Intune then sees the app as not installed and runs it again. The registry only remembers the last successful run on the device; if you also use the script for TCP/IP printers, put everything in one JSON, or two apps overwrite each other's detection value.
 
 **Exit codes**
 

@@ -2,6 +2,17 @@ M365-Scripts — projectlog
 ===========================
 Nieuwste bovenaan. Per wijziging: datum, onderwerp, wat/waarom, bestanden, commit.
 
+2026-12-10 — Install-Printer: alleen drivers uitrollen, voor Point and Print (printserver, Envoy)
+  - Waarom: na KB5005652 mag een gewone gebruiker geen printerdriver installeren via Point and
+    Print. Bij koppelen van een gedeelde printer (zelf, aanmeldscript of Envoy) moet de driver er
+    al staan. Install-Printer kon dat al ("install": true, geen printers), maar het stond nergens.
+  - Wat: voorbeeld drivers-only.example.json; in de readmes (EN/NL/FR) een sectie "Alleen
+    drivers" met de valkuilen (naam en versie gelijk aan de printserver, RestrictDriverInstallation-
+    ToAdministrators niet op 0) en de Intune Win32-app: opdracht, detectiescript op ConfigSha256.
+    Geen codewijziging.
+  - Bestanden: scripts/Device/Printer/drivers-only.example.json, readme.md, readme.nl.md, readme.fr.md
+  - Commit: "Install-Printer: alleen drivers uitrollen voor Point and Print, met Intune-detectie" (devel)
+
 2026-11-17 — Nieuw: Add-OneDriveShortcut.ps1 (snelkoppeling naar SharePoint-map in OneDrive)
   - Wat: zet bij een lijst gebruikers (UPN's, CSV of Entra-groep) een "Snelkoppeling toevoegen aan
     Mijn bestanden" naar één map in de root van hun OneDrive. Rapporteert standaard, maakt aan met

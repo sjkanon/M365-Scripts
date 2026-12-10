@@ -25,6 +25,7 @@ Gemaakt om zonder toezicht te draaien nadat een golden image een nieuwe server o
 | Bestand | Omschrijving |
 |---------|-------------|
 | [`printers.example.json`](printers.example.json) | Voorbeeldconfiguratie met elk veld en elke driverbron |
+| [`drivers-only.example.json`](drivers-only.example.json) | Alleen drivers, geen wachtrijen: voor Point and Print vanaf een printserver of met Envoy - zie *Alleen drivers* bij Install-Printer |
 
 ---
 
@@ -206,6 +207,37 @@ az vm run-command invoke -g <resource-group> -n <vm> --command-id RunPowerShellS
 - Een VM heeft **één** Custom Script Extension. Gebruikt de deployment die al voor iets anders, gebruik dan hiervoor een managed Run Command (`Microsoft.Compute/virtualMachines/runCommands`).
 - Een GitHub-token voor een privé-driverrepository hoort in `protectedSettings` (`-GitHubToken`), nooit in `settings`, dat op de VM leesbaar is.
 - Exitcode `1` laat de extensie falen, zodat een deployment met een printer die niet geïnstalleerd kon worden zichtbaar is in de portal; `Install-Printer.log` in `-LogPath` zegt welke.
+
+**Alleen drivers, voor Point and Print (printserver, Envoy)**
+
+Op een toestel waar gebruikers geen beheerder zijn, mag Windows sinds KB5005652 (PrintNightmare, 2021) geen printerdriver meer installeren via Point and Print. Een gebruiker die een gedeelde printer van een printserver koppelt - zelf, via een aanmeldscript of via een tool als [Envoy](https://github.com/j0eyv/Envoy) - krijgt dan een UAC-vraag of een mislukte koppeling. De oplossing is de driver vooraf als SYSTEM te installeren; de wachtrij koppelt de gebruiker daarna zelf. Zet `RestrictDriverInstallationToAdministrators` **niet** op `0`: dat zet het lek weer open.
+
+Dat doet dit script met een JSON zonder printers, elke driver met `"install": true` - zie [`drivers-only.example.json`](drivers-only.example.json). Twee dingen moeten gelijk zijn aan de printserver:
+
+- **De naam** (`name`), exact zoals `Get-PrinterDriver` hem op de server toont. Een andere naam is voor Windows een andere driver, en die haalt hij alsnog van de server.
+- **De versie** (`version`). Is die op de server nieuwer, dan wil het toestel bijwerken, en dat vraagt weer beheerdersrecht. Werk je de driver op de server bij, verhoog dan `version` in de JSON en rol opnieuw uit.
+
+Als Intune Win32-app: pak `Install-Printer.ps1`, de JSON en de driverzips (bij een `path`-bron) samen in met de Win32 Content Prep Tool.
+
+| Instelling | Waarde |
+|---|---|
+| Installatieopdracht | `powershell.exe -ExecutionPolicy Bypass -File Install-Printer.ps1 -ConfigPath .\drivers.json -Quiet` |
+| Verwijderopdracht | `cmd.exe /c exit 0` - drivers blijven staan, net als bij `ensure: absent` |
+| Installatiegedrag | Systeem |
+| Detectie | Het script hieronder, met de hash van de JSON in het pakket |
+| Toewijzing | De apparaatgroep die ook de printers krijgt |
+
+```powershell
+# Detectie: geïnstalleerd met precies deze drivers.json. De hash bereken je bij het inpakken:
+#   $t = Get-Content .\drivers.json -Raw -Encoding UTF8
+#   -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($t)) | ForEach-Object { $_.ToString('X2') })
+$expected = '<SHA256 van drivers.json>'
+$marker = Get-ItemProperty -Path 'HKLM:\SOFTWARE\M365-Scripts\InstallPrinter' -Name ConfigSha256 -ErrorAction SilentlyContinue
+if ($marker -and $marker.ConfigSha256 -eq $expected) { 'Geïnstalleerd'; exit 0 }
+exit 1
+```
+
+Het script start zichzelf opnieuw als 64-bit (de Intune Management Extension start 32-bit), dus `sysnative` in de opdracht is niet nodig. Elke wijziging in de JSON geeft een andere hash: Intune ziet de app dan als niet geïnstalleerd en draait hem opnieuw. Het register onthoudt alleen de laatste geslaagde run op het toestel; gebruik je het script ook voor TCP/IP-printers, zet dan alles in één JSON, anders overschrijven twee apps elkaars detectiewaarde.
 
 **Exitcodes**
 

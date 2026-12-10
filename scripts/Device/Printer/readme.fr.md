@@ -25,6 +25,7 @@ Conçu pour s'exécuter sans surveillance après qu'une image de référence (go
 | Fichier | Description |
 |---------|-------------|
 | [`printers.example.json`](printers.example.json) | Exemple de configuration avec chaque champ et chaque source de pilote |
+| [`drivers-only.example.json`](drivers-only.example.json) | Uniquement des pilotes, sans files d'attente : pour Point and Print depuis un serveur d'impression ou avec Envoy - voir *Uniquement des pilotes* sous Install-Printer |
 
 ---
 
@@ -206,6 +207,37 @@ az vm run-command invoke -g <resource-group> -n <vm> --command-id RunPowerShellS
 - Une VM n'a qu'**une** extension Custom Script. Si le déploiement l'utilise déjà pour autre chose, utilisez plutôt un Run Command managé (`Microsoft.Compute/virtualMachines/runCommands`).
 - Un jeton GitHub pour un dépôt de pilotes privé va dans `protectedSettings` (`-GitHubToken`), jamais dans `settings`, lisible sur la VM.
 - Le code de sortie `1` fait échouer l'extension, si bien qu'un déploiement avec une imprimante non installée est visible dans le portail ; `Install-Printer.log` dans `-LogPath` indique laquelle.
+
+**Uniquement des pilotes, pour Point and Print (serveur d'impression, Envoy)**
+
+Sur un poste où les utilisateurs ne sont pas administrateurs, Windows n'autorise plus Point and Print à installer un pilote d'imprimante depuis KB5005652 (PrintNightmare, 2021). Un utilisateur qui connecte une imprimante partagée d'un serveur d'impression - lui-même, par un script d'ouverture de session ou par un outil comme [Envoy](https://github.com/j0eyv/Envoy) - reçoit une invite UAC ou une connexion en échec. La solution est d'installer le pilote à l'avance en tant que SYSTEM ; l'utilisateur connecte ensuite la file d'attente. Ne mettez **pas** `RestrictDriverInstallationToAdministrators` à `0` : cela rouvre la faille.
+
+Ce script le fait avec un JSON sans imprimantes, chaque pilote marqué `"install": true` - voir [`drivers-only.example.json`](drivers-only.example.json). Deux choses doivent correspondre au serveur d'impression :
+
+- **Le nom** (`name`), exactement comme `Get-PrinterDriver` l'affiche sur le serveur. Un autre nom est un autre pilote pour Windows, et il va quand même le chercher sur le serveur.
+- **La version** (`version`). Si le serveur en a une plus récente, le poste veut la mettre à jour, ce qui demande à nouveau des droits d'administrateur. Quand vous mettez le pilote à jour sur le serveur, augmentez `version` dans le JSON et redéployez.
+
+Comme application Win32 Intune : empaquetez `Install-Printer.ps1`, le JSON et les zips des pilotes (pour une source `path`) ensemble avec le Win32 Content Prep Tool.
+
+| Paramètre | Valeur |
+|---|---|
+| Commande d'installation | `powershell.exe -ExecutionPolicy Bypass -File Install-Printer.ps1 -ConfigPath .\drivers.json -Quiet` |
+| Commande de désinstallation | `cmd.exe /c exit 0` - les pilotes restent, comme avec `ensure: absent` |
+| Comportement d'installation | Système |
+| Détection | Le script ci-dessous, avec le hachage du JSON du paquet |
+| Affectation | Le groupe d'appareils qui reçoit aussi les imprimantes |
+
+```powershell
+# Détection : installé avec exactement ce drivers.json. Calculez le hachage à l'empaquetage :
+#   $t = Get-Content .\drivers.json -Raw -Encoding UTF8
+#   -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($t)) | ForEach-Object { $_.ToString('X2') })
+$expected = '<SHA256 de drivers.json>'
+$marker = Get-ItemProperty -Path 'HKLM:\SOFTWARE\M365-Scripts\InstallPrinter' -Name ConfigSha256 -ErrorAction SilentlyContinue
+if ($marker -and $marker.ConfigSha256 -eq $expected) { 'Installé'; exit 0 }
+exit 1
+```
+
+Le script se relance en 64 bits (l'Intune Management Extension démarre en 32 bits), donc `sysnative` dans la commande n'est pas nécessaire. Chaque modification du JSON donne un autre hachage : Intune voit alors l'application comme non installée et la relance. Le registre ne retient que la dernière exécution réussie sur le poste ; si vous utilisez aussi le script pour des imprimantes TCP/IP, mettez tout dans un seul JSON, sinon deux applications écrasent la valeur de détection l'une de l'autre.
 
 **Codes de sortie**
 
