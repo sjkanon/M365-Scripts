@@ -1031,6 +1031,12 @@ Deze scripts worden geleverd zoals ze zijn. Test altijd in een niet-productieomg
 
 > Opmerking: oudere vermeldingen kunnen verwijzen naar historische mapnamen zoals [`Custom Scripts/`](scripts/Custom%20Scripts/readme.nl.md) en `Testing Scripts/`. Die padnamen geven de structuur van de repository weer op het moment van die wijziging.
 
+### 2026-12-10
+| Wijziging |
+|--------|
+| [`Watch-M365Apps.ps1`](scripts/RDS/readme.nl.md#watch-m365appsps1): een gebruiker op een build van Foto's of Knipprogramma **ouder dan de host klaarzet** is nu een bevinding (`OldBuild`), ook bij klanten, en wordt in diens sessie op de klaargezette build gezet (vanaf het eigen manifest, alleen als de app dicht is, met een eigen wachttijd). Voorheen zag niets dat: op LEM-AVD-4 liet één gebruiker op Foto's 2026.11080 (klaargezet: 2608.1401) elke registratie van Foto's tegelijk mislukken voor vier andere gebruikers (`0x80073CF9` / `0x80070490`), en elke run registreerde die vier voor niets opnieuw en meldde `repair-failed` |
+| Zelfde script: een mislukte registratie waarna de gebruiker op de huidige build geregistreerd en Ok is, wordt niet meer opnieuw geregistreerd; `OldBuild` start geen herstel van de host; een gebruikersherstel dat door de wachttijd wordt overgeslagen, staat op het scherm; het oude uitvoerbare bestand van Foto's (`Microsoft.Photos.exe`) telt als draaiende Foto's |
+| Gecontroleerd: alleen de syntaxcontrole. Nog niet op een sessiehost gedraaid |
 ### 2026-12-02 (4)
 | Wijziging |
 |--------|

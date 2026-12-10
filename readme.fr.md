@@ -1031,6 +1031,12 @@ Ces scripts sont fournis en l'état. Testez toujours dans un environnement hors 
 
 > Remarque : les entrées plus anciennes peuvent faire référence à d'anciens noms de dossiers tels que [`Custom Scripts/`](scripts/Custom%20Scripts/readme.fr.md) et `Testing Scripts/`. Ces noms de chemins reflètent la structure du dépôt au moment de la modification concernée.
 
+### 2026-12-10
+| Modification |
+|--------|
+| [`Watch-M365Apps.ps1`](scripts/RDS/readme.fr.md#watch-m365appsps1) : un utilisateur sur une build de Photos ou de l'Outil Capture d'écran **plus ancienne que celle provisionnée sur l'hôte** est désormais un constat (`OldBuild`), clients compris, et passe sur la build provisionnée dans sa session (depuis son propre manifeste, uniquement quand l'application est fermée, avec son propre délai). Auparavant rien ne le voyait : sur LEM-AVD-4, un utilisateur sur Photos 2026.11080 (provisionnée : 2608.1401) faisait échouer chaque inscription de Photos pour quatre autres utilisateurs à la fois (`0x80073CF9` / `0x80070490`), et chaque exécution réinscrivait ces quatre pour rien et signalait `repair-failed` |
+| Même script : une inscription échouée après laquelle l'utilisateur est inscrit et Ok sur la build actuelle n'est plus réinscrite ; `OldBuild` ne déclenche pas de réparation de l'hôte ; une réparation utilisateur ignorée à cause du délai s'affiche à l'écran ; l'ancien exécutable de Photos (`Microsoft.Photos.exe`) compte comme Photos en cours d'exécution |
+| Vérifié : contrôle de syntaxe uniquement. Pas encore exécuté sur un hôte de session |
 ### 2026-12-02 (4)
 | Modification |
 |--------|

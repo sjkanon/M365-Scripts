@@ -34,8 +34,10 @@
                      a build that does not register is found by us, not by a customer
                      at their next sign-in. It is not started for it, and an app that
                      is open is not closed for it: it is updated at a run where it is
-                     closed. Customers are never updated by the
-                     watchdog: Windows gives them the new build at their next sign-in.
+                     closed. Customers are not updated here: Windows gives them the
+                     new build at their next sign-in - except a customer on a Photos or
+                     Snipping Tool build older than the host provisions (OldBuild, steps
+                     2b and 3), which makes the registration fail for everyone.
                      A new build on the host - from this step or on its own - is
                      reported once, with what it was before. Snipping Tool and Photos
                      are not updated here: the Store keeps them current, and there is
@@ -56,6 +58,11 @@
                      either.
       2b. Users      Every other signed-in user (customers), once signed in for 10
                      minutes: the same registration check, without starting anything.
+                     For Photos and Snipping Tool, for every user ours included: a
+                     build older than the one the host provisions is a finding
+                     (OldBuild) - while one user holds it, every registration of the
+                     provisioned build fails for everyone signed in (0x80073CF9 with
+                     0x80070490).
                      And every attempt since the last run, by any user, to open one of
                      the apps that Windows refused (TWinUI 5961), and every failed
                      registration of their packages (AppXDeploymentServer 401/404,
@@ -84,7 +91,12 @@
                      app is not running for them, at most once per -RepairCooldownHours
                      per user and app, and never reset. In our own account an app that
                      does not start is reset (Reset-AppxPackage), also at most once per
-                     -RepairCooldownHours. Nothing is closed or
+                     -RepairCooldownHours. An OldBuild is handled first: the
+                     provisioned main package registered from its own manifest in
+                     their session, only while the app is closed (nothing is closed for
+                     it), once per -RepairCooldownHours of its own. A failed
+                     registration that left the user registered and Ok on the current
+                     build is not repaired again - nothing to do. Nothing is closed or
                      removed for a customer - no -RemoveOld, no -Latest. A user who tried to
                      open the app themselves (TWinUI 5961) in the last 30 minutes gets it
                      opened in their session once it is registered again, unless
@@ -268,7 +280,7 @@ $Apps = @(
     [PSCustomObject]@{ App = 'Outlook';      Packages = @('Microsoft.OutlookForWindows'); Exe = @('olk.exe');          Repair = 'outlook';                Latest = $true;  FromDisk = $false }
     [PSCustomObject]@{ App = 'Copilot';      Packages = @();                              Exe = @('copilotapp.exe');   Repair = 'copilot';                Latest = $false; FromDisk = $false }
     [PSCustomObject]@{ App = 'SnippingTool'; Packages = @('Microsoft.ScreenSketch');      Exe = @('SnippingTool.exe'); Repair = 'Microsoft.ScreenSketch'; Latest = $false; FromDisk = $true }
-    [PSCustomObject]@{ App = 'Photos';       Packages = @('Microsoft.Windows.Photos');    Exe = @('Photos.exe');       Repair = 'Microsoft.Windows.Photos'; Latest = $false; FromDisk = $true }
+    [PSCustomObject]@{ App = 'Photos';       Packages = @('Microsoft.Windows.Photos');    Exe = @('Photos.exe', 'Microsoft.Photos.exe'); Repair = 'Microsoft.Windows.Photos'; Latest = $false; FromDisk = $true }
 )
 $PublisherId   = '8wekyb3d8bbwe'   # Microsoft's Store publisher id, the same for Teams, Outlook, Snipping Tool and Photos
 $CopilotGuid   = '{C50565E9-CCCF-44B4-BA15-5AC5C6569197}'
@@ -694,6 +706,24 @@ function Test-UserPackage {
     return $false
 }
 
+function Test-UserCurrent {
+    <#
+        Whether the app is registered, present and Ok for this user, and - for Photos and
+        Snipping Tool - not on a build older than the one the host provisions. Asked
+        afresh, not from the cache: it reads back what a repair did.
+    #>
+    param([string] $User, $Entry)
+    if (-not (Test-UserPackage -User $User -Packages $Entry.Packages)) { return $false }
+    if (-not $Entry.FromDisk) { return $true }
+    foreach ($name in $Entry.Packages) {
+        $provisioned = Get-ProvisionedMainPackage $name
+        if (-not $provisioned) { continue }
+        $have = @(Get-AppxPackage -User $User -Name $name -ErrorAction SilentlyContinue | ForEach-Object { [version] $_.Version } | Sort-Object -Descending) | Select-Object -First 1
+        if ($have -and $have -lt $provisioned.Version) { return $false }
+    }
+    return $true
+}
+
 # Apps our own account tried to open since the last run and Windows refused, per
 # "SID|App": only those are started by the launch test - and left open, as they wanted
 # them. Any other app that is not running was closed or is not in use and is not
@@ -786,6 +816,14 @@ function Get-ProvisionedMainPackage {
         if ($pkg.InstallLocation -and (Test-Path -LiteralPath $path)) { return [PSCustomObject]@{ Version = $v; Manifest = $path } }
     }
     return $null
+}
+
+$script:provisionedMainCache = @{}
+function Get-ProvisionedMainCached {
+    <# Get-ProvisionedMainPackage, asked once per check: it reads every user's packages. #>
+    param([string] $Name)
+    if (-not $script:provisionedMainCache.ContainsKey($Name)) { $script:provisionedMainCache[$Name] = Get-ProvisionedMainPackage $Name }
+    return $script:provisionedMainCache[$Name]
 }
 
 function Get-ProvisionedMainManifest {
@@ -1134,6 +1172,18 @@ function Test-UserApp {
         New-Finding $Session.Account $Entry.App 'Broken' "$($pkg.PackageFullName): status is $status" $pkg.Name -Sid $Session.Sid -Customer:$customer
         return
     }
+    # Photos and Snipping Tool: a user still on a build older than the one the host
+    # provisions is not only their own problem. Each registration of the provisioned
+    # build - at anyone's sign-in - makes Windows move them on too, fails on them, and
+    # fails for everyone signed in (0x80073CF9 with 0x80070490): on LEM-AVD-4 one user
+    # on Photos 2026.11080 made Photos 2608.1401 fail for four others at once.
+    if ($Entry.FromDisk) {
+        $provisioned = Get-ProvisionedMainCached $pkg.Name
+        if ($provisioned -and [version] $pkg.Version -lt $provisioned.Version) {
+            New-Finding $Session.Account $Entry.App 'OldBuild' "$($pkg.Version), older than the $($provisioned.Version) this host provisions - registering it fails for everyone signed in while they hold it" $pkg.Name -Sid $Session.Sid -Customer:$customer
+            return
+        }
+    }
     if ($NoLaunch) { return }
 
     $appEntry = Get-AppEntry $pkg
@@ -1196,6 +1246,7 @@ function Get-Finding {
     param($Sessions)
     # A fresh read: the read-back after a repair must not see the answers from before it.
     $script:packageCache = @{}
+    $script:provisionedMainCache = @{}
     # DISM can refuse a session for a moment (DismInitialize 0xc0040009, once in two weeks
     # on a busy host), which aborted the whole run: ask again before giving up.
     $provisioned = $null
@@ -1265,12 +1316,14 @@ function Invoke-Repair {
     # A problem of one customer is fixed in their session only. The host is repaired for
     # an app when it is not just that one user: the host itself, our own account (the
     # test for everyone on the host), or the same app at two or more customers. The host
-    # repair provisions and starts nothing in anyone's session.
+    # repair provisions and starts nothing in anyone's session. A user on an older build
+    # (OldBuild) is not the host's fault: the host already provisions the newer one.
+    $hostFound       = @($Found | Where-Object { $_.Problem -ne 'OldBuild' })
     $customersPerApp = @{}
-    foreach ($group in @($Found | Where-Object { $_.Customer } | Group-Object App)) {
+    foreach ($group in @($hostFound | Where-Object { $_.Customer } | Group-Object App)) {
         $customersPerApp[$group.Name] = @($group.Group | ForEach-Object { $_.Account } | Sort-Object -Unique).Count
     }
-    $hostApps = @($Found | Where-Object { -not $_.Customer -or $customersPerApp[$_.App] -ge 2 } | ForEach-Object { $_.App } | Sort-Object -Unique)
+    $hostApps = @($hostFound | Where-Object { -not $_.Customer -or $customersPerApp[$_.App] -ge 2 } | ForEach-Object { $_.App } | Sort-Object -Unique)
     if ($hostApps.Count -gt 0) {
         $last = $null
         if ($State.LastRepair) { $last = [datetime]::Parse($State.LastRepair, $null, [Globalization.DateTimeStyles]::RoundtripKind) }
@@ -1330,7 +1383,10 @@ function Invoke-Repair {
 
     $sessions = @(Get-UserSession)
     $done     = @{}
-    foreach ($finding in @($Found | Where-Object { $_.Sid })) {
+    # An older build first: while someone holds it, every other user's registration of
+    # the app fails, so re-registering them before it is gone is wasted.
+    $userFound = @(@($Found | Where-Object { $_.Sid -and $_.Problem -eq 'OldBuild' }) + @($Found | Where-Object { $_.Sid -and $_.Problem -ne 'OldBuild' }))
+    foreach ($finding in $userFound) {
         $who   = $finding.Account
         $key   = '{0}|{1}' -f $finding.Sid, $finding.App
         $entry = @($Apps | Where-Object { $_.App -eq $finding.App }) | Select-Object -First 1
@@ -1345,7 +1401,17 @@ function Invoke-Repair {
             $actions.Add("$who $($finding.App): not repaired in their session (-NoUserRepair)")
             continue
         }
-        if ($finding.Customer) {
+        if ($finding.Problem -eq 'OldBuild') {
+            # Never under a running app, ours included: registering the new build would
+            # close it. Not fixed, but nothing failed either - a later run moves them on.
+            $running = @($entry.Exe | ForEach-Object { Get-SessionProcess $session ([IO.Path]::GetFileNameWithoutExtension($_)) })
+            if ($running.Count -gt 0) {
+                Write-Skip "$($finding.App) for ${who}: open on the older build - updated at a run where it is closed"
+                $actions.Add("$who $($finding.App): open on the older build - updated at a run where it is closed")
+                $done[$key] = $false
+                continue
+            }
+        } elseif ($finding.Customer) {
             $running = @($entry.Exe | ForEach-Object { Get-SessionProcess $session ([IO.Path]::GetFileNameWithoutExtension($_)) })
             if ($running.Count -gt 0) {
                 # It is open for them now, so whatever failed earlier has passed - and
@@ -1356,13 +1422,28 @@ function Invoke-Repair {
                 continue
             }
         }
+        # A failed registration that left them on a good build: Windows tried to move them
+        # (often because someone else held an older build) and they kept the one they had,
+        # registered and Ok. Registering it again changes nothing - it re-registered four
+        # users on LEM-AVD-4 every run while one user's old Photos was the cause.
+        if ($finding.Problem -eq 'RegisterFailed' -and $finding.App -ne 'Copilot' -and (Test-UserCurrent -User $session.User -Entry $entry)) {
+            $finding.Fixed = $true
+            $done[$key]    = $true
+            Write-Ok "$($finding.App) for ${who}: registered and Ok now, at the build this host provisions - nothing to do"
+            $actions.Add("$who $($finding.App): registered and Ok now - nothing to do")
+            continue
+        }
         # Customers and our own account alike: once per -RepairCooldownHours per user and
         # app. An app that will not start in our own account was reset every run, and the
         # failed start of each run (TWinUI 5961, a crash) triggered the next run 30 seconds
-        # later - a reset every few minutes for as long as the app stayed broken.
-        $lastFix = $State.UserRepairs[$key]
+        # later - a reset every few minutes for as long as the app stayed broken. An
+        # update off an older build has a cooldown of its own: a re-registration by family
+        # earlier (which leaves them on the old build) must not hold it back for hours.
+        $coolKey = if ($finding.Problem -eq 'OldBuild') { "$key|OldBuild" } else { $key }
+        $lastFix = $State.UserRepairs[$coolKey]
         if ($lastFix -and ([datetime]::Parse($lastFix, $null, [Globalization.DateTimeStyles]::RoundtripKind)).AddHours($RepairCooldownHours) -gt (Get-Date)) {
             $what = if ($finding.Customer) { 're-registered' } else { 'repaired' }
+            Write-Skip "$($finding.App) for ${who}: already $what at $(([datetime] $lastFix).ToString('HH:mm')) - not again within $RepairCooldownHours h"
             $actions.Add("$who $($finding.App): already $what at $(([datetime] $lastFix).ToString('HH:mm')) - not again within $RepairCooldownHours h")
             continue
         }
@@ -1393,7 +1474,17 @@ function Invoke-Repair {
             }
         } else {
             $family = '{0}_{1}' -f $finding.Package, $PublisherId
-            if ($finding.Problem -eq 'WontStart' -and -not $finding.Customer) {
+            if ($finding.Problem -eq 'OldBuild') {
+                # Onto the provisioned build from its own manifest, in their session - as
+                # Update-AccountApp does for our own account. Their old build goes with it.
+                $main = Get-ProvisionedMainPackage $finding.Package
+                if (-not $main) {
+                    $actions.Add("$who $($finding.App): the provisioned build is not on disk - the host repair provisions it")
+                    continue
+                }
+                $verb    = 'updated'
+                $command = "Add-AppxPackage -DisableDevelopmentMode -Register '$($main.Manifest)'"
+            } elseif ($finding.Problem -eq 'WontStart' -and -not $finding.Customer) {
                 $verb    = 'reset'
                 $command = "Get-AppxPackage -Name '$($finding.Package)' | Reset-AppxPackage"
             } else {
@@ -1410,10 +1501,13 @@ function Invoke-Repair {
         if ($command) { Invoke-PowerShellAsUser -Session $session -Command $command | Out-Null }
         # Also for our own account: Get-OpenFailure leaves out what this repair itself logs.
         $State.UserRepairs[$key] = (Get-Date).ToString('o')
+        if ($coolKey -ne $key) { $State.UserRepairs[$coolKey] = $State.UserRepairs[$key] }
 
         # The headless console does not pass the exit code on: the package itself says
         # whether it worked. A reset or restart is judged by the launch test in the read-back.
-        $ok = ($verb -in 'reset', 'restarted') -or (Test-UserPackage -User $session.User -Packages $packages)
+        $ok = if ($verb -in 'reset', 'restarted') { $true }
+              elseif ($verb -eq 'updated') { Test-UserCurrent -User $session.User -Entry $entry }
+              else { Test-UserPackage -User $session.User -Packages $packages }
         $finding.Fixed = $ok
         $done[$key]    = $ok
         if ($ok) { Write-Ok "$($finding.App) $verb for $who" } else { Write-Warn "$($finding.App) for $who - still not registered and Ok after $verb" }
@@ -2009,7 +2103,7 @@ try {
         # A repair skipped for the cooldown - of the host, or of an app for one user, our
         # own account included - did nothing: not a reason to report the same problem
         # again every run.
-        $didSomething = @($actions | Where-Object { $_ -notlike 'Host repair skipped*' -and $_ -notlike '* - not again within * h' }).Count -gt 0
+        $didSomething = @($actions | Where-Object { $_ -notlike 'Host repair skipped*' -and $_ -notlike '* - not again within * h' -and $_ -notlike '* - updated at a run where it is closed' }).Count -gt 0
         if ($signature -ne $state.Signature -or -not $lastSent -or $lastSent.AddHours($RenotifyHours) -lt (Get-Date) -or $didSomething) {
             $kind   = if ($repair) { 'repair-failed' } else { 'failing' }
             $summary = '{0}: {1} problem(s) {2} - {3}' -f $env:COMPUTERNAME, $after.Count, $(if ($repair) { 'left after repair' } else { 'found' }), ((@($after | ForEach-Object { "$($_.Account): $($_.App) $($_.Problem)" })) -join ', ')
