@@ -144,6 +144,51 @@ function Invoke-Submenu {
     }
 }
 
+# ── Printer submenu ───────────────────────────────────────────────────────────
+
+$PrinterSubmenu = @(
+    @{ Key='1'; Label='Install-Printer     — install printer drivers (from GitHub) and printers from a JSON file'; Action={
+        $cfg = Read-Host "  JSON file or https URL"
+        $a = @{ ConfigPath = $cfg }
+        $sel = Read-Host "  Only these printers, comma separated (empty = all)"
+        if ($sel) { $a['Printer'] = @($sel -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+        $apply = Read-Host "  Install now (not just check)? [y/N]"
+        if ($apply -notmatch '^[Yy]') { $a['CheckOnly'] = $true }
+        else { $a['Confirm'] = $false }   # already answered here, don't ask twice
+        & "$ROOT\scripts\Device\Printer\Install-Printer.ps1" @a
+    }}
+    @{ Key='2'; Label='Export-Printer      — printers, settings (JSON) and drivers of this machine to a zip in C:\Temp'; Action={
+        $a = @{}
+        $sel = Read-Host "  Only these printers, comma separated (empty = all)"
+        if ($sel) { $a['Printer'] = @($sel -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+        $out = Read-Host "  Output folder [C:\Temp]"
+        if ($out) { $a['OutputPath'] = $out }
+        $drv = Read-Host "  Include the drivers? [Y/n]"
+        if ($drv -match '^[Nn]') { $a['NoDriver'] = $true }
+        & "$ROOT\scripts\Device\Printer\Export-Printer.ps1" @a
+    }}
+    @{ Key='3'; Label='New-PrinterGroup    — one AD or Entra ID group per printer (SG-U-PRINTM-<printer>) from a printer x user matrix'; Action={
+        $a = @{ MatrixPath = (Read-Host "  Matrix file (tab/; separated, printers x users)") }
+        $dir = Read-Host "  AD groups (domain-joined/hybrid, users sign in with AD) or Entra (Entra-joined)? [AD/entra]"
+        if ($dir -match '^[Ee]') {
+            $a['Directory'] = 'Entra'
+            $tenant = Read-Host "  Tenant (domain or id; empty = the current/GDAP tenant, shown before anything changes)"
+            if ($tenant) { $a['TenantId'] = $tenant }
+            $wb = Read-Host "  Hybrid: does Cloud Sync write the groups back to AD (use the AD copies)? [y/N]"
+            if ($wb -match '^[Yy]') { $a['AdWriteback'] = $true }
+        } else {
+            $a['Directory'] = 'AD'
+            $ou = Read-Host "  OU for new groups, in Entra Connect's sync scope (empty = preview only)"
+            if ($ou) { $a['OU'] = $ou }
+        }
+        $cfg = Read-Host "  printers.json to write the group permissions into (empty = none)"
+        if ($cfg) { $a['ConfigPath'] = $cfg }
+        $apply = Read-Host "  Create the groups now (not just preview)? [y/N]"
+        if ($apply -match '^[Yy]') { $a['Apply'] = $true }
+        & "$ROOT\scripts\Device\Printer\New-PrinterGroup.ps1" @a
+    }}
+)
+
 # ── M365 submenus ─────────────────────────────────────────────────────────────
 
 $ExchangeSubmenu = @(
@@ -773,6 +818,82 @@ $menu = @(
             return $a
         }
     }
+    [PSCustomObject]@{ Key='/'; FKey=$null; Category='Reporting'
+        Label='GPOInventory        — export every GPO with links, dates and settings to CSV + HTML, optional RSoP (read only, needs RSAT GPMC)'
+        Script="$ROOT\scripts\ActiveDirectory\Export-GPOInventory.ps1"
+        Params={
+            $a = @{}
+            $search = Read-Host '  Search text in GPOs (empty = none)'
+            if ($search) { $a['Search'] = $search }
+            $pc = Read-Host '  RSoP for server (empty = skip)'
+            if ($pc) {
+                $a['RsopComputer'] = $pc
+                $a['RsopUser'] = Read-Host '  RSoP user (DOMAIN\user)'
+            }
+            return $a
+        }
+    }
+    [PSCustomObject]@{ Key='*'; FKey=$null; Category='Device'
+        Label='OutlookBaselineGPO  — create or update the user GPO with the classic Outlook baseline for session hosts (plan first)'
+        Script="$ROOT\scripts\RDS\New-OutlookBaselineGPO.ps1"
+        Params={
+            $a = @{}
+            $name = Read-Host '  GPO name [U - Outlook Baseline]'
+            if ($name) { $a['GpoName'] = $name }
+            $ou = Read-Host '  Link to OU (DN, empty = do not link)'
+            if ($ou) { $a['LinkTo'] = $ou }
+            if ((Read-Host '  Mailboxes still on-prem / hybrid? (y/N)') -eq 'y') { $a['KeepScpLookup'] = $true }
+            if ((Read-Host '  Plan only (-WhatIf)? (Y/n)') -ne 'n') { $a['WhatIf'] = $true }
+            return $a
+        }
+    }
+    [PSCustomObject]@{ Key='-'; FKey=$null; Category='Device'
+        Label='OutlookSharedMbx    — why shared mailboxes stop updating in classic Outlook on this session host (read only)'
+        Script="$ROOT\scripts\RDS\Test-OutlookSharedMailboxes.ps1"
+        Params={
+            $a = @{}
+            $days = Read-Host '  Days of event log [7]'
+            if ($days) { $a['Days'] = [int] $days }
+            return $a
+        }
+    }
+    [PSCustomObject]@{ Key='+'; FKey=$null; Category='Device'
+        Label='M365AppsHostRepair  — repair and test Teams, Outlook, Photos on this session host in one go, and say whether it needs a restart'
+        Script="$ROOT\scripts\RDS\Repair-M365AppsHost.ps1"
+        Params={
+            Write-Host '  1  Check only - change nothing'
+            Write-Host '  2  Repair and test'
+            Write-Host '  3  Repair and test, then restart when due and nobody is signed in'
+            $choice = Read-Host '  Choice [1]'
+            switch ($choice) {
+                '2' { return @{ Confirm = $false } }   # already answered here, don't ask twice
+                '3' { return @{ Restart = $true; Confirm = $false } }
+                default { return @{ CheckOnly = $true } }
+            }
+        }
+    }
+    [PSCustomObject]@{ Key='='; FKey=$null; Category='Device'
+        Label='M365AppsInstall     — install or update the watchdog on session hosts from this checkout, keeping their settings'
+        Script="$ROOT\scripts\RDS\Install-M365AppsWatchdog.ps1"
+        Params={
+            $a = @{ Confirm = $false }   # answered here, don't ask twice
+            $hosts = Read-Host '  Session hosts (empty = this machine)'
+            if ($hosts) { $a['ComputerName'] = @($hosts -split '[,;\s]' | Where-Object { $_ }) }
+            $url = Read-Host '  n8n webhook URL (empty = keep what each host has)'
+            if ($url) {
+                $a['WebhookUrl'] = $url
+                $token = Read-Host '  Webhook token (empty = keep)'
+                if ($token) { $a['WebhookToken'] = $token }
+            }
+            Write-Host '  Then: 1 nothing   2 check only   3 repair and test   4 repair, test and restart when due'
+            switch (Read-Host '  Choice [1]') {
+                '2' { $a['Then'] = 'Check' }
+                '3' { $a['Then'] = 'Repair' }
+                '4' { $a['Then'] = 'Repair'; $a['Restart'] = $true }
+            }
+            return $a
+        }
+    }
     [PSCustomObject]@{ Key='V'; FKey=$null; Category='Device'
         Label='Init-TempDisk       — restore the temp disk (D:) and keep the pagefile on it'
         Script="$ROOT\scripts\Device\TempDisk\Init-TempDisk.ps1"
@@ -784,19 +905,9 @@ $menu = @(
             return $a
         }
     }
-    [PSCustomObject]@{ Key='N'; FKey=$null; Category='Device'
-        Label='Install-Printer     — install printer drivers (from GitHub) and printers from a JSON file'
-        Script="$ROOT\scripts\Device\Printer\Install-Printer.ps1"
-        Params={
-            $cfg = Read-Host "  JSON file or https URL"
-            $a = @{ ConfigPath = $cfg }
-            $sel = Read-Host "  Only these printers, comma separated (empty = all)"
-            if ($sel) { $a['Printer'] = @($sel -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
-            $apply = Read-Host "  Install now (not just check)? [y/N]"
-            if ($apply -notmatch '^[Yy]') { $a['CheckOnly'] = $true }
-            else { $a['Confirm'] = $false }   # already answered here, don't ask twice
-            return $a
-        }
+    [PSCustomObject]@{ Key='N'; FKey=$null; Category='Device'; NoWait=$true
+        Label='Printers            — install printers from a JSON file, or export them to a zip'
+        Action={ Invoke-Submenu -Title 'Device — Printers' -Items $PrinterSubmenu }
     }
     [PSCustomObject]@{ Key='9'; FKey=[ConsoleKey]::F9; Category='Startup'
         Label='Install-Modules     — bootstrap: install all required PS modules'

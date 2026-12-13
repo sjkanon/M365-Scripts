@@ -13,12 +13,16 @@ Scripts voor diagnose, monitoring en het klaarmaken van RDP- / RD Web Access-inf
 | Script | Omschrijving |
 |--------|-------------|
 | [`Test-RDSDiagnostics.ps1`](Test-RDSDiagnostics.ps1) ([docs](#test-rdsdiagnosticsps1)) | Eenmalige gezondheidscontrole — services, configuratie, certificaten, gebruikersaccount, eventlogs |
+| [`New-OutlookBaselineGPO.ps1`](New-OutlookBaselineGPO.ps1) ([docs](#new-outlookbaselinegpops1)) | Maakt of werkt een gebruikers-GPO bij met een best-practice baseline voor klassieke Outlook op sessiehosts: gedeelde mailboxen online, AutoDiscover rechtstreeks naar Microsoft 365, geen migratie naar nieuwe Outlook; eerst `-WhatIf` |
+| [`Test-OutlookSharedMailboxes.ps1`](Test-OutlookSharedMailboxes.ps1) ([docs](#test-outlooksharedmailboxesps1)) | Waarom gedeelde mailboxen niet meer bijwerken in klassieke Outlook — per aangemelde gebruiker: cached-mode-beleid, AutoDiscover-overrides, leeftijd en vrije ruimte van de OST, Office-build, FSLogix-/Outlook-events (alleen lezen) |
 | [`Watch-RDSLive.ps1`](Watch-RDSLive.ps1) ([docs](#watch-rdsliveps1)) | Realtime monitor van sessie- en licentie-events |
 | [`Get-FSlogix-errors.ps1`](Get-FSlogix-errors.ps1) ([docs](#get-fslogix-errorsps1)) | Diagnose van FSLogix- / Azure Files-profielen op een AVD-sessiehost |
 | [`Invoke-FSLogixShrink.ps1`](Invoke-FSLogixShrink.ps1) ([docs](#invoke-fslogixshrinkps1)) | FSLogix-profielschijven op een share verkleinen (Invoke-FslShrinkDisk), of controleren of FSLogix ze zelf comprimeert bij afmelden |
 | [`Update-SessionHostImage.ps1`](Update-SessionHostImage.ps1) ([docs](#update-sessionhostimageps1)) | Een Windows 11 multi-session-image of AVD-sessiehost controleren en klaarmaken, zodat de nieuwe Teams, de nieuwe Outlook en Copilot blijven werken met FSLogix — FSLogix zelf blijft ongemoeid |
 | [`Watch-M365Apps.ps1`](Watch-M365Apps.ps1) ([docs](#watch-m365appsps1)) | Watchdog (geplande taak) — test de nieuwe Teams, de nieuwe Outlook, Copilot, Knipprogramma (Snipping Tool) en Foto's (Photos) met ons eigen account (`itceadmin`) op een sessiehost, herstelt wat stuk is voordat een klant er last van heeft, en meldt het aan n8n |
 | [`Get-M365AppsLog.ps1`](Get-M365AppsLog.ps1) ([docs](#get-m365appslogps1)) | Verzamelt, alleen lezend, wat er met de nieuwe Teams, de nieuwe Outlook, Copilot, Knipprogramma (Snipping Tool) en Foto's (Photos) op een sessiehost gebeurd is — per gebruiker wat er geregistreerd is en draait, de events, en wat de watchdog deed en zou concluderen, met zijn blinde vlekken — in één zip |
+| [`Repair-M365AppsHost.ps1`](Repair-M365AppsHost.ps1) ([docs](#repair-m365appshostps1)) | Herstelt en test in één keer alles wat de watchdog op een sessiehost blijft melden - FSLogix speelt geen AppX-pakketten meer af, de package store, Teams en Outlook op de nieuwste build, daarna een watchdog-run als test - en zegt of de host een herstart nodig heeft |
+| [`Install-M365AppsWatchdog.ps1`](Install-M365AppsWatchdog.ps1) ([docs](#install-m365appswatchdogps1)) | Installeert of werkt de watchdog bij op een of meer sessiehosts vanuit deze checkout, met behoud van de instellingen van elke host (webhook, accounts, apps, interval), en controleert of herstelt ze desgewenst daarna |
 
 ---
 
@@ -57,6 +61,78 @@ Achterhaalt waarom gebruikers zich niet kunnen aanmelden op een RDP- of RD Web A
 ```
 
 De resultaten worden naar de console geschreven en naar een logbestand met tijdstempel in `C:\Temp\`.
+
+---
+
+### New-OutlookBaselineGPO.ps1
+
+Maakt of werkt één gebruikers-GPO bij (standaard `U - Outlook Baseline`) met een best-practice baseline voor klassieke Outlook op RDS-/AVD-sessiehosts. Opnieuw draaien zet de GPO terug op de baseline; bestaande voorkeursitems voor dezelfde waarden worden vervangen, niet verdubbeld. Ondersteunt `-WhatIf`.
+
+| Type | Instelling | Waarom |
+|------|---------|-----|
+| Beleid | Cached Mode `Enable` = 1, `SyncWindowSetting` = `-SyncMonths` | Cached mode met een kleinere OST in FSLogix |
+| Beleid | `CacheOthersMail` = 0, `DownloadSharedFolders` = 0, `DownloadPublicFolderFavorites` = 0 | Gedeelde mailboxen en mappen online: ze werken meteen bij en laten de OST niet groeien |
+| Beleid | `NewOutlookMigrationUserSetting` = 0 | Geen automatische overstap naar nieuwe Outlook |
+| Voorkeur | `ExcludeExplicitO365Endpoint` verwijderen | Alleen voor hybrid; stuurt Outlook om Microsoft 365 heen |
+| Voorkeur | `ExcludeScpLookup` = 1 (niet met `-KeepScpLookup`) | Geen on-prem Exchange: de SCP in AD overslaan |
+| Voorkeur | `ExcludeLastKnownGoodUrl` = 1 (verwijderd met `-NoLastKnownGoodFix`) | Geen foute opgeslagen AutoDiscover-URL hergebruiken (Microsoft-storing 12-13 nov 2026) |
+| Voorkeur | `HideNewOutlookToggle` = 1 | De schakelaar voor nieuwe Outlook verbergen |
+| Voorkeur | Office `DisableHardwareAcceleration` = 1 (niet met `-KeepHardwareAcceleration`) | Geen GPU op de meeste sessiehosts |
+
+Aan het eind toont het andere GPO's die dezelfde waarden zetten, zodat die ontkoppeld of opgeschoond kunnen worden.
+
+**Parameters**
+
+| Parameter | Beschrijving |
+|-----------|-------------|
+| `-GpoName` | Naam van de GPO. Standaard `U - Outlook Baseline` |
+| `-SyncMonths` | Synchronisatievenster van cached mode in maanden (0 = alles). Standaard 6 |
+| `-LinkTo` | DN van de OU om aan te koppelen. Zonder deze parameter wordt de GPO niet gekoppeld |
+| `-KeepScpLookup` | De SCP-lookup aan laten (hybrid, mailboxen nog on-prem) |
+| `-NoLastKnownGoodFix` | `ExcludeLastKnownGoodUrl` verwijderen in plaats van zetten (een paar weken na het herstel) |
+| `-KeepHardwareAcceleration` | Hardwareversnelling in Office aan laten (hosts met een GPU) |
+
+**Voorbeelden**
+
+```powershell
+.\New-OutlookBaselineGPO.ps1 -WhatIf
+.\New-OutlookBaselineGPO.ps1 -LinkTo 'OU=Users,OU=Company,DC=contoso,DC=local'
+.\New-OutlookBaselineGPO.ps1 -NoLastKnownGoodFix
+```
+
+**Opmerkingen**
+
+- Koppel hem aan de OU van de gebruikers, of aan de OU van de sessiehosts met loopback processing aan.
+- Gebruikers moeten afmelden en opnieuw aanmelden (niet alleen de verbinding verbreken), zodat de voorkeuren gelden voordat Outlook start.
+- Controleer de voorkeursitems in GPMC na de eerste run: `Set-GPPrefRegistryValue` met `-Action Delete` is nog niet tegen een live domein getest.
+
+---
+
+### Test-OutlookSharedMailboxes.ps1
+
+Zoekt uit waarom gedeelde mailboxen niet meer bijwerken in klassieke Outlook op een RDS-/AVD-sessiehost. Alleen lezen. Draai het als beheerder op de host terwijl gebruikers aangemeld zijn: het leest de registry-hive van elke aangemelde gebruiker en hun OST-bestanden.
+
+Per gebruiker: beleid en voorkeur voor Cached Exchange Mode (`Enable`, `CacheOthersMail` = "Gedeelde mappen downloaden", `DownloadSharedFolders`, `SyncWindowSetting`), AutoDiscover-overrides, WAM-/identiteitsinstellingen, aantal/grootte/laatste schrijfactie van de OST en de vrije ruimte op het volume met de OST (FSLogix-container vol = Outlook stopt stil met synchroniseren). Per host: Office-build en -kanaal, FSLogix ODFC-instellingen, Outlook- en FSLogix-fouten in het eventlog. Eindigt met hints.
+
+**Parameters**
+
+| Parameter | Beschrijving |
+|-----------|-------------|
+| `-Days` | Aantal dagen eventlog. Standaard 7 |
+| `-OutputPath` | Pad voor de CSV. Standaard `.\OutlookSharedMailboxes_<host>_<tijdstempel>.csv` |
+
+**Voorbeelden**
+
+```powershell
+.\Test-OutlookSharedMailboxes.ps1
+Invoke-Command -ComputerName RDS01,RDS02 -FilePath .\Test-OutlookSharedMailboxes.ps1
+```
+
+**Opmerkingen**
+
+- Alleen gebruikers met een geladen hive (aangemeld) worden gecontroleerd.
+- De gebruikelijke oplossing voor "gedeelde mailbox werkt niet meer bij" in cached mode: andermans mail niet meer cachen via een GPO: Gebruikersconfiguratie › Voorkeuren › Register, `HKCU\Software\Policies\Microsoft\Office\16.0\Outlook\Cached Mode`, `CacheOthersMail` (DWORD) = `0`. Gedeelde mailboxen draaien dan online; Outlook herstarten.
+- Niets te zien op de client? Controleer FullAccess en automapping met [`Test-MailboxPermissions.ps1`](../Exchange/readme.nl.md#test-mailboxpermissionsps1).
 
 ---
 
@@ -310,11 +386,11 @@ herstel.
 |------|----------------|
 | 0. Crashes | Elke crash (Application Error `1000`) en elke hang die eindigde in afsluiten (Application Hang `1002`) van de bewaakte apps sinds de vorige run, uit het Application-logboek — voor **elke gebruiker op de host**, klanten inbegrepen — gegroepeerd per app, module en foutcode. Gemeld, niet hersteld: de app van een klant wordt nooit voor hem herstart |
 | 1. Host | Teams, de nieuwe Outlook, Knipprogramma (`Microsoft.ScreenSketch`) en Foto's (`Microsoft.Windows.Photos`, de standaard-app voor `.jpg` — ook voor een foto als mailbijlage) zijn klaargezet (provisioned) voor alle gebruikers; Copilot is alleen de **nieuwe, unified Microsoft Copilot-app** (`copilotapp.exe`, machinebreed geïnstalleerd door Edge Update) — de oude Microsoft 365 Copilot-app (`MicrosoftOfficeHub`) telt niet meer. Zijn `copilotapp.exe` moet op schijf staan en een Start-menu-snelkoppeling voor alle gebruikers moet ernaar wijzen; een ontbrekende snelkoppeling wordt gemaakt, een ontbrekende app geïnstalleerd door het hostherstel (`Repair-AppxPackageStore.ps1 -Name copilot -Provision`, via Edge Update) |
-| 1a. Bijwerken | Elke `-UpdateHours` (standaard 6): de **nieuwste** Teams en nieuwe Outlook worden op de host klaargezet — [`Repair-AppxPackageStore.ps1`](../Device/readme.nl.md#repair-appxpackagestoreps1) `-Latest -Provision` (Teams via Microsofts configuratieservice, Outlook de nieuwste build die op deze host of in een profiel gezien is; alleen nieuwer, handtekening gecontroleerd, geen `-RemoveOld`) — en Edge Update wordt gevraagd nu te controleren op de unified Copilot-app. Elke run: heeft **ons eigen account** een oudere build dan de host klaarzet, dan wordt de app in onze sessie gesloten en opnieuw geregistreerd vanaf de klaargezette build, zodat stap 2 de nieuwe build start — een build die niet draait vinden wij, niet een klant bij de volgende aanmelding. **Klanten worden nooit door de watchdog bijgewerkt**: Windows geeft hun de nieuwe build bij de volgende aanmelding. Een nieuwe build op de host — door deze stap of vanzelf — wordt één keer gemeld (`updated`, met oude en nieuwe versie). Knipprogramma en Foto's worden in deze stap niet bijgewerkt: de Store houdt ze actueel, en er is geen feed of installer om een nieuwere build van klaar te zetten |
-| 2. Accounts | Voor elk bewaakt account dat op deze host is aangemeld: het pakket is voor die gebruiker geregistreerd, de bestanden zijn er en de status is `Ok` — voor Copilot zijn identiteitspakket, als de host er een heeft (de bestanden zijn machinebreed). Daarna moet de app in die sessie draaien — zo niet, dan wordt hij daar gestart (`shell:AppsFolder\<AUMID>`, via een eenmalige taak in de eigen sessie van die gebruiker) en moet hij 15 seconden later nog draaien |
-| 2b. Gebruikers | Elke andere aangemelde gebruiker (klanten), zodra die 10 minuten is aangemeld: dezelfde registratiecontrole, **zonder iets te starten**. Plus elke poging sinds de vorige run, door welke gebruiker ook, om een van de apps te openen die Windows weigerde (TWinUI `5961`), en elke mislukte registratie van hun pakketten (AppXDeploymentServer `401`/`404`; "sluit eerst de app" en "al geïnstalleerd" tellen niet mee), met de gebruiker bij wie het gebeurde. Elke bevinding noemt de gevraagde build. Een mislukking met `0x80070490` voor een Teams- of Outlook-build die **nieuwer is dan wat deze host klaarzet**, en waarvan de bestanden hier niet staan, ligt aan de host: gebruikers komen binnen met een build die deze host nooit kreeg. Dat geeft een hostbevinding *BuildMissing*, zodat het hostherstel die build meteen klaarzet — niet tegengehouden door `-RepairCooldownHours`, wel één keer per build. Een mislukking die de eigen herregistratie van de watchdog logde (van 10 seconden ervoor tot 3 minuten erna) telt niet opnieuw |
+| 1a. Bijwerken | Elke `-UpdateHours` (standaard 6): de **nieuwste** Teams en nieuwe Outlook worden op de host klaargezet — [`Repair-AppxPackageStore.ps1`](../Device/readme.nl.md#repair-appxpackagestoreps1) `-Latest -Provision` (Teams via Microsofts configuratieservice, Outlook de nieuwste build die op deze host of in een profiel gezien is; alleen nieuwer, handtekening gecontroleerd, geen `-RemoveOld`) — en Edge Update wordt gevraagd nu te controleren op de unified Copilot-app. Elke run: heeft **ons eigen account** een oudere build dan de host klaarzet, en staat de app niet open, dan wordt hij in onze sessie opnieuw geregistreerd vanaf het klaargezette hoofdpakket - daarvoor niet gestart, en een open app wordt **nooit gesloten** voor een update: hij wordt bijgewerkt bij een run waarin hij dicht is — een build die niet draait vinden wij, niet een klant bij de volgende aanmelding. **Klanten worden in deze stap niet bijgewerkt**: Windows geeft hun de nieuwe build bij de volgende aanmelding (een build van Foto's of Knipprogramma ouder dan de host klaarzet is de uitzondering, zie 2b en 3). Een nieuwe build op de host — door deze stap of vanzelf — wordt één keer gemeld (`updated`, met oude en nieuwe versie). Knipprogramma en Foto's worden in deze stap niet bijgewerkt: de Store houdt ze actueel, en er is geen feed of installer om een nieuwere build van klaar te zetten |
+| 2. Accounts | Voor elk bewaakt account dat op deze host is aangemeld: het pakket is voor die gebruiker geregistreerd, de bestanden zijn er en de status is `Ok` — voor Copilot zijn identiteitspakket, als de host er een heeft (de bestanden zijn machinebreed). Een app die niet draait wordt **alleen gestart als ze hem zelf probeerden te openen** in de laatste 30 minuten en Windows weigerde — zoals bij een klant: hersteld, daarna voor hen geopend (`shell:AppsFolder\<AUMID>`, via een eenmalige taak in de eigen sessie van die gebruiker), 15 seconden later nog draaiend, en open gelaten. Anders is hij gesloten of niet in gebruik en **blijft hij dicht**, ook na een update of herstel: het account kan iemands werksessie zijn |
+| 2b. Gebruikers | Elke andere aangemelde gebruiker (klanten), zodra die 10 minuten is aangemeld: dezelfde registratiecontrole, **zonder iets te starten**. Plus elke poging sinds de vorige run, door welke gebruiker ook, om een van de apps te openen die Windows weigerde (TWinUI `5961`), en elke mislukte registratie van hun pakketten (AppXDeploymentServer `401`/`404`; "sluit eerst de app" en "al geïnstalleerd" tellen niet mee), met de gebruiker bij wie het gebeurde. Eén mislukking schrijft zowel `401` (de algemene `0x80073CF9`) als `404` (vaak de oorzaak, zoals `0x80070490`): ze telt één keer, onder de oorzaak. Elke bevinding noemt de gevraagde build. Een mislukking met `0x80070490` voor een Teams- of Outlook-build die **nieuwer is dan wat deze host klaarzet**, en waarvan de bestanden hier niet staan, ligt aan de host: gebruikers komen binnen met een build die deze host nooit kreeg. Dat geeft een hostbevinding *BuildMissing*, zodat het hostherstel die build meteen klaarzet — niet tegengehouden door `-RepairCooldownHours`, wel één keer per build. Een mislukking die de eigen herregistratie van de watchdog logde (van 10 seconden ervoor tot 3 minuten erna) telt niet opnieuw Voor Foto's en Knipprogramma, voor elke gebruiker, ook de onze: een build **ouder dan die de host klaarzet** is een bevinding (`OldBuild`) — zolang één gebruiker die vasthoudt, mislukt elke registratie van de klaargezette build voor iedereen die is aangemeld (`0x80073CF9` met `0x80070490`). |
 | 2c. Aankondigen | Er is iets nieuws mis: [`Get-M365AppsLog.ps1`](#get-m365appslogps1) verzamelt het bewijs voor de betreffende gebruikers en apps in `Diag\` (één zip, 14 dagen bewaard) terwijl het nog stuk is, en er gaat een melding `repairing` naar n8n met elke gebruiker erin — voordat er iets veranderd wordt. Hetzelfde probleem opnieuw wordt binnen `-RenotifyHours` niet nog eens aangekondigd of verzameld |
-| 3. Herstel | Een probleem van **één klant wordt alleen in diens sessie hersteld**; de host blijft ongemoeid. De host wordt voor een app alleen hersteld als het meer is dan die ene gebruiker — de host zelf, **ons eigen account** (`itceadmin` is de test voor de hele host), of dezelfde app bij twee of meer klanten — zonder bij iemand iets te starten: [`Repair-AppxPackageStore.ps1`](../Device/readme.nl.md#repair-appxpackagestoreps1) `-Provision` (installers van Microsoft, handtekening gecontroleerd), hooguit één keer per `-RepairCooldownHours`. Daarna **per gebruiker, in diens eigen sessie**: het pakket wordt opnieuw op familienaam geregistreerd (`Add-AppxPackage -RegisterByFamilyName`) via een eenmalige taak met een console zonder venster, zodat er niets verschijnt. Bij een klant alleen als de app op dat moment niet bij hem draait, hooguit één keer per `-RepairCooldownHours` per gebruiker en app, en nooit een reset. In ons eigen account wordt een app die niet start gereset (`Reset-AppxPackage`) — ook hooguit één keer per `-RepairCooldownHours`, anders start elke mislukte start 30 seconden later de volgende run en wordt hij opnieuw gereset. Een gebruiker die de app in het laatste halfuur **zelf** probeerde te openen (TWinUI `5961`) krijgt hem **voor zich geopend** in zijn sessie zodra hij weer geregistreerd is — hij moet starten en blijven draaien, anders blijft het probleem open. Een poging in de eerste 2 minuten na het aanmelden is de autostart van de app en telt niet, en verder wordt er bij een klant nooit iets gestart (`-NoUserLaunch` zet dit uit). **Knipprogramma** en **Foto's** hebben geen installer (winget heeft ze alleen uit de bron `msstore`, en die download vraagt een Entra-beheerder): zet de host er een niet klaar, dan wordt die opnieuw klaargezet vanuit de door Microsoft ondertekende build die al op de host staat — in `WindowsApps`, omdat een gebruiker het nog geregistreerd heeft — met `Add-AppxProvisionedPackage -Online -FolderPath` (eerst de bundel, dan het hoofdpakket), nadat een `Deprovisioned`-markering naar `.reg` in `Repair\` geback-upt en verwijderd is; de lijst met klaargezette apps wordt teruggelezen. Heeft geen enkele gebruiker het nog, dan is er niets om van klaar te zetten: installeer het één keer uit de Store en de volgende run zet het klaar |
+| 3. Herstel | Een probleem van **één klant wordt alleen in diens sessie hersteld**; de host blijft ongemoeid. De host wordt voor een app alleen hersteld als het meer is dan die ene gebruiker — de host zelf, **ons eigen account** (`itceadmin` is de test voor de hele host), of dezelfde app bij twee of meer klanten — zonder bij iemand iets te starten: [`Repair-AppxPackageStore.ps1`](../Device/readme.nl.md#repair-appxpackagestoreps1) `-Provision` (installers van Microsoft, handtekening gecontroleerd), hooguit één keer per `-RepairCooldownHours`. Daarna **per gebruiker, in diens eigen sessie**: het pakket wordt opnieuw op familienaam geregistreerd (`Add-AppxPackage -RegisterByFamilyName`) via een eenmalige taak met een console zonder venster, zodat er niets verschijnt. Bij een klant alleen als de app op dat moment niet bij hem draait, hooguit één keer per `-RepairCooldownHours` per gebruiker en app, en nooit een reset. In ons eigen account wordt een app die niet start gereset (`Reset-AppxPackage`) — ook hooguit één keer per `-RepairCooldownHours`, anders start elke mislukte start 30 seconden later de volgende run en wordt hij opnieuw gereset. Een gebruiker die de app in het laatste halfuur **zelf** probeerde te openen (TWinUI `5961`) krijgt hem **voor zich geopend** in zijn sessie zodra hij weer geregistreerd is — hij moet starten en blijven draaien, anders blijft het probleem open. Een poging in de eerste 2 minuten na het aanmelden is de autostart van de app en telt niet, en verder wordt er bij een klant nooit iets gestart (`-NoUserLaunch` zet dit uit). **Knipprogramma** en **Foto's** hebben geen installer (winget heeft ze alleen uit de bron `msstore`, en die download vraagt een Entra-beheerder): zet de host er een niet klaar, dan wordt die opnieuw klaargezet vanuit de door Microsoft ondertekende build die al op de host staat — in `WindowsApps`, omdat een gebruiker het nog geregistreerd heeft — met `Add-AppxProvisionedPackage -Online -FolderPath` (eerst de bundel, dan het hoofdpakket), nadat een `Deprovisioned`-markering naar `.reg` in `Repair\` geback-upt en verwijderd is; de lijst met klaargezette apps wordt teruggelezen. Heeft geen enkele gebruiker het nog, dan is er niets om van klaar te zetten: installeer het één keer uit de Store en de volgende run zet het klaar Een `OldBuild` gaat eerst: het klaargezette hoofdpakket wordt vanaf zijn eigen manifest in hun sessie geregistreerd, alleen als de app dicht is (er wordt niets voor gesloten), één keer per `-RepairCooldownHours` met een eigen wachttijd. Een mislukte registratie (`RegisterFailed`) waarna de gebruiker op de huidige build geregistreerd en Ok is, wordt niet nog eens hersteld - niets te doen. Een herstel dat door de wachttijd wordt overgeslagen, staat nu ook op het scherm. |
 | 4. Teruglezen | Stap 1, 2 en de registratiecontrole van 2b opnieuw; het probleem van een gebruiker telt als hersteld als het pakket daarna voor hem geregistreerd en `Ok` is (of de app bij hem draait) |
 | 5. Melden | Een JSON-POST naar de webhook als er iets mis is, iets hersteld is, iets vanzelf weer werkt, of een app minstens `-CrashThreshold` keer crashte — niet bij elke gezonde run. Een probleem dat blijft wordt na `-RenotifyHours` opnieuw gemeld. **Elke melding bevat `users`: elke aangemelde gebruiker** — van ons en klanten, ook in hun eerste 10 minuten — met per app de build van hun pakket (de status als die niet `Ok` is, *files gone*, *not registered*) en of hij in hun sessie draait, gelezen vóór het herstel en opnieuw erna — uit dezelfde reads als de controle, dus het kost alleen extra tijd voor gebruikers in hun eerste 10 minuten (`Get-AppxPackage -User` duurt seconden per aanroep). Dezelfde tabel staat elke run in de log, zodat een klacht naast wat de host voor die gebruiker liet zien gelegd kan worden |
 
@@ -395,6 +471,10 @@ met elk daarvan mee. `Problem` is `NotProvisioned` (host), `NotRegistered`,
 (POST, Header Auth op `X-Watchdog-Token`), daarna routeren op `{{$json.body.event}}` naar
 Teams, mail of een ticket.
 
+**Installeren of bijwerken vanuit een checkout**
+
+[`Install-M365AppsWatchdog.ps1`](#install-m365appswatchdogps1) installeert deze checkout op één host of de hele pool via remoting en behoudt de `config.json` en het interval van elke host - `-Install` zelf zou een config schrijven met alleen de parameters die het meekreeg.
+
 **Installeren vanaf GitHub**
 
 Een sessiehost heeft geen kopie van de repo nodig: download dit ene bestand en draai
@@ -405,8 +485,8 @@ draait. Draai het in een verhoogde PowerShell op de host:
 
 ```powershell
 # Watch-M365Apps.ps1 op een vaste commit - beide regels samen bijwerken
-$commit = '56a3025149d54e702d1d1eacc92f8ba807fb4240'
-$sha256 = 'CC89EE2A92874111501FB47C15E1B3611045BFA149242028F5CBF1B9E6A66FFF'
+$commit = 'b5e968877b1e8a7e62f5f42b37a34ef90e044e03'
+$sha256 = '392493E3517892448404F4D0F7172BA210E6ED2F6E64B76D20942CD6A0A317D2'
 $file   = Join-Path $env:TEMP 'Watch-M365Apps.ps1'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Invoke-WebRequest "https://raw.githubusercontent.com/sjkanon/M365-Scripts/$commit/scripts/RDS/Watch-M365Apps.ps1" -OutFile $file -UseBasicParsing
@@ -545,3 +625,123 @@ Uitvoer in `-OutputPath` (anders `%TEMP%`): `summary.txt` (het scherm), `session
 - De webhook-URL en het token zijn gemaskeerd in de kopie van `config.json`.
 - Vergelijkbaar met de AppX- en FSLogix-delen van Microsofts MSRD-Collect, maar beperkt tot
   deze drie apps en afgezet tegen wat de watchdog doet.
+
+### Repair-M365AppsHost.ps1
+
+Alles wat de app-watchdog ([`Watch-M365Apps.ps1`](#watch-m365appsps1)) op een sessiehost blijft
+melden, in één keer hersteld en getest - en of de host een herstart nodig heeft. Voor een host
+waar de watchdog geïnstalleerd is: het gebruikt de scripts in `C:\IT\AppWatchdog` en de
+watchdog-taak zelf, dus de test is precies de run die elke 30 minuten draait.
+
+| Stap | Wat |
+|------|-----|
+| 1. Ervoor | FSLogix `InstallAppxPackages`, de klaargezette build per app, per app hoeveel aangemelde gebruikers hem geïnstalleerd hebben (en wie niet), mislukte registraties in de laatste 24 uur (een `401`/`404`-paar één keer geteld), voor Copilot de unified app op de host (versie, `copilotapp.exe`, een Start-menu-item voor alle gebruikers), en of een herstart nodig is |
+| 2. FSLogix | `InstallAppxPackages = 0` onder `HKLM\SOFTWARE\FSLogix\Profiles`, na een `.reg`-back-up in `Repair\`. FSLogix speelt de in het profiel bewaarde pakketten bij aanmelden niet meer opnieuw af - dat afspelen zit achter de dagelijkse *FSLogix could not register Microsoft.OutlookForWindows* (`0x80073CF9` / `0x80070490`), terwijl Windows de klaargezette build toch registreert. Store-apps die gebruikers zelf installeerden gaan niet meer met hen mee; klaargezette apps blijven werken. Vanaf de volgende aanmelding. Een beleidssleutel (`HKLM\SOFTWARE\Policies\FSLogix\Profiles`) die het anders zet wordt genoemd, niet veranderd |
+| 2b. Store | `AutoDownload = 2` onder `HKLM\SOFTWARE\Policies\Microsoft\WindowsStore`, na een `.reg`-back-up: de Store werkt Foto's en Knipprogramma niet meer per gebruiker bij. Die zette gebruikers op builds waarvan de host de bundle niet bewaart, en die opnieuw registreren faalt met `0x80070490` - Foto's opende niet voor itceadmin op LEM-AVD-6. `-KeepStoreUpdates` laat het staan |
+| 3. Herstel | De watchdog-taak staat uit zolang `Repair-AppxPackageStore.ps1` draait - Teams en Outlook met `-Latest -Provision`, Foto's en Knipprogramma zonder `-Provision` (store opgeschoond, geen Store-download) of, als er een niet klaargezet is of er een nieuwere build dan de klaargezette op de host staat, met `-Provision -FromHost` (de nieuwste door Microsoft ondertekende build op de host), zodat iedereen op de nieuwste eindigt, Copilot met `-Name copilot -Provision` alleen als de unified app niet op de host staat - en gaat daarna weer aan, ook als de run mislukt. Geen `-RemoveOld`: er wordt niets weggehaald bij een gebruiker die nog een oudere build open heeft |
+| 3b. Gebruikers | Per aangemelde gebruiker, voor Foto's en Knipprogramma: controleren, herstellen, opnieuw controleren. Kapot is niet geregistreerd, bestanden weg, status niet Ok, een registratie die in 24 uur voor hen mislukte, of een Store-build nieuwer dan wat de host klaarzet waarvan de bundle weg is. Hersteld in hun eigen sessie, zonder venster: zo'n nieuwere build alleen voor hen verwijderd, daarna het klaargezette hoofdpakket geregistreerd vanaf zijn eigen manifest (niet op familienaam, die de kapotte bundle pakt); nog steeds kapot, dan elke andere build op de host, nieuwste eerst, elke keer opnieuw gecontroleerd. Ons eigen account eerst, er wordt niets gestart (de watchdog-run in stap 4 opent een app voor wie hem probeerde te openen); werkt het herstel daar niet, dan blijven klanten ongemoeid. Een app die openstaat wordt niet aangeraakt, ook niet bij ons eigen account. `-NoUserRepair` slaat het over |
+| 3c. Oudere builds | Voor Teams, Outlook, Foto's en Knipprogramma: elke build ouder dan wat de host klaarzet verwijderd - bij de gebruikers die hem hebben (`Remove-AppxPackage -AllUsers`, anders per gebruiker) en als oudere klaargezette kopie - en teruggelezen. Elke registratie van een app liet Windows ook de afgemelde gebruikers op een oudere build bijwerken, dat faalde bij hen met `0x80070490` ("Failure in the Resolved state handler") en trok de hele registratie mee: de nieuwe Outlook startte niet voor itceadmin op LEM-AVD-6 zolang twee afgemelde gebruikers op 1.2026.1001.200 stonden. Hoofdpakket wordt met hoofdpakket vergeleken - `-RemoveOld` van het hersteltool vergelijkt met de klaargezette vermelding, bij Knipprogramma de bundle (2022.x tegen hoofdpakketten 11.x), en zou elke build weghalen. Een build waar een aangemelde gebruiker nog op zit, blijft voor een volgende run |
+| 4. Test | De watchdog-taak wordt gestart en afgewacht (`-WaitMinutes`): elke aangemelde gebruiker gecontroleerd en waar nodig in zijn sessie hersteld, de apps van ons eigen account gestart. Zijn exitcode en wat hij nog meldt worden getoond; is ons eigen account niet aangemeld, dan staat er dat de apps niet gestart zijn |
+| 5. Erna | De momentopname van stap 1 opnieuw, en het oordeel over herstarten: de package store is sinds de laatste opstart bewerkt (een `.reg`-back-up van `Repair-AppxPackageStore` nieuwer dan de opstart), of Windows-onderhoud / Windows Update wacht op een herstart. Met `-Restart` herstart de host na 30 seconden als dat zo is en er niemand is aangemeld |
+| 6. Rapport | De run - ervoor, erna, per gebruiker wat er gevonden en gedaan is, het resultaat van de watchdog, herstart - gaat naar n8n: de diagnose-webhook naast die van de watchdog (zijn URL met `app-watchdog` vervangen door `diag`), met hetzelfde token, beide uit `config.json`. n8n houdt per run een regel bij in zijn logtabel. `-NoReport` slaat het over |
+
+Alleen de apps in `config.json` van de watchdog worden bekeken: een app die bewust is weggelaten is geen fout.
+
+**Parameters**
+
+| Parameter | Omschrijving |
+|-----------|--------------|
+| `-CheckOnly` | Stap 1 en 5 en een watchdog-run met `-NoRepair`: er verandert niets. `-WhatIf` doet hetzelfde |
+| `-KeepAppxReplay` | `InstallAppxPackages` laten zoals het is (stap 2 overgeslagen) |
+| `-KeepStoreUpdates` | De automatische app-updates van de Store laten zoals ze zijn (stap 2b overgeslagen) |
+| `-StoreLatest` | Stap 3: Foto's en Knipprogramma op de huidige Microsoft Store-build, compleet klaargezet voor alle gebruikers (`Repair-AppxPackageStore.ps1 -Provision`, winget-download uit msstore) en geregistreerd voor iedereen die is aangemeld. winget vraagt een Entra-account dat Global, User of License Administrator is - draai het interactief. Voor gebruikers op een Store-build waarvan de bundle weg is: elke registratie ervan laat Windows iedereen erheen zetten en faalt met `0x80070490` |
+| `-NoUserRepair` | Foto's en Knipprogramma in niemands sessie herstellen (stap 3b overgeslagen) |
+| `-NoReport` | Het rapport niet naar n8n sturen (stap 6 overgeslagen) |
+| `-Restart` | De host aan het eind herstarten als dat nodig is en er geen gebruiker is aangemeld |
+| `-WaitMinutes` | Hoe lang te wachten op een watchdog-run die bezig is en op de testrun (standaard: `20`) |
+| `-WorkingDir` | De map van de watchdog (standaard: `C:\IT\AppWatchdog`) |
+
+**Voorbeelden**
+
+```powershell
+# Wat zou er hersteld worden, en is een herstart nodig? Verandert niets.
+.\Repair-M365AppsHost.ps1 -CheckOnly
+
+# Alles herstellen en testen, zonder te vragen
+.\Repair-M365AppsHost.ps1 -Confirm:$false
+
+# Op een host in drain-modus: hetzelfde, en herstarten als dat nodig is
+.\Repair-M365AppsHost.ps1 -Restart -Confirm:$false
+```
+
+**Opmerkingen**
+- Exitcode `0` gezond en geen herstart nodig, `1` er is nog iets kapot of de run mislukte, `2` gezond maar een herstart is nodig en niet gedaan.
+- Draai het op elke host in de pool, en zet `InstallAppxPackages = 0` ook in het GPO- / Intune-beleid: één host die nog afspeelt blijft de oude fouten geven voor wie zich daar aanmeldt.
+- `Failed24h` kijkt 24 uur terug, dus het daalt pas naarmate er aanmeldingen zonder fouten bijkomen - vergelijk het de volgende dag.
+- De log is `C:\IT\AppWatchdog\Logs\Repair-M365AppsHost_<datum>_<tijd>.log`; de regels van de watchdog-run zelf staan in zijn daglog.
+
+### Install-M365AppsWatchdog.ps1
+
+Installeert of werkt de app-watchdog bij op een of meer sessiehosts vanuit deze checkout, **met
+behoud van de instellingen van elke host**, en controleert of herstelt de hosts desgewenst meteen
+daarna. `Watch-M365Apps.ps1 -Install` leest de bestaande `config.json` niet - opnieuw gedraaid zonder
+`-WebhookUrl` schrijft het een config zonder webhook - dus dit script leest hem eerst, op de host, en
+geeft elke instelling door.
+
+| Stap | Wat |
+|------|-----|
+| 1. Afschermen | `-WorkingDir` (`C:\IT\AppWatchdog`) afgeschermd voor System en Administrators voordat er iets in gekopieerd wordt |
+| 2. Kopiëren | [`Watch-M365Apps.ps1`](#watch-m365appsps1), [`Repair-AppxPackageStore.ps1`](../Device/readme.nl.md#repair-appxpackagestoreps1), [`Get-M365AppsLog.ps1`](#get-m365appslogps1) en [`Repair-M365AppsHost.ps1`](#repair-m365appshostps1) uit deze checkout - via PowerShell remoting met `-ComputerName` - en op de host gecontroleerd op SHA-256 tegen de checkout |
+| 3. Installeren | `Watch-M365Apps.ps1 -Install` vanuit de geïnstalleerde kopie, met alles wat `config.json` van de host bevat en het interval van zijn bestaande taak; een parameter die hier gegeven wordt wint. Het token wordt op de host gelezen en verlaat hem nooit. De status van de watchdog (wat hij meldde, zijn afkoelperiodes) blijft behouden |
+| 4. Controleren | De taak bestaat, staat aan en draait de geïnstalleerde kopie |
+| 5. Daarna | `-Then Check`: `Repair-M365AppsHost.ps1 -CheckOnly`. `-Then Repair`: het volledige herstel en de test, met `-Restart` als die gegeven is. De ene host na de andere, zodat een herstart nooit de hele pool tegelijk platlegt |
+
+Eindigt met één tabel over de hosts: geïnstalleerd, instellingen behouden of vervangen, webhook, interval, en het resultaat van `-Then`.
+
+**Op een host zonder checkout**
+
+Plak dit in een PowerShell met verhoogde rechten op de sessiehost, of draai het vanuit de RMM als System. Het downloadt dit ene script op een vastgepinde commit en controleert de SHA-256; het script haalt daarna de andere vier van GitHub op de commit die erin vastligt, elk gecontroleerd op SHA-256, installeert ze met behoud van de instellingen van de host, en herstelt en test de host. `-Then Check` in plaats van `-Then Repair` kijkt alleen; voeg `-Restart` toe op een host in drain-modus. Een nieuwe host heeft ook `-WebhookUrl` en `-WebhookToken` nodig. `-App` met alle vijf laat elke host Teams, Outlook, Copilot, Knipprogramma en Foto's bewaken - ook een host waarvan `config.json` geschreven werd voordat een app erbij kwam, of zonder.
+
+```powershell
+# Install-M365AppsWatchdog.ps1 at a fixed commit - move both lines together
+$commit = '21ca03e999f4f19874dd87755df6b154545064d5'
+$sha256 = '8F97B17BBACDA5DD1BF5CA460945B2231A6E399D50061C22285EAFC0CAE762BC'
+$file   = Join-Path $env:TEMP 'Install-M365AppsWatchdog.ps1'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+Invoke-WebRequest "https://raw.githubusercontent.com/sjkanon/M365-Scripts/$commit/scripts/RDS/Install-M365AppsWatchdog.ps1" -OutFile $file -UseBasicParsing
+if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $sha256) { Remove-Item $file; throw 'SHA-256 does not match - not run' }
+Set-ExecutionPolicy -Scope Process Bypass -Force
+& $file -App Teams,Outlook,Copilot,SnippingTool,Photos -Then Repair -FetchPackages -Confirm:$false
+```
+
+**Parameters**
+
+| Parameter | Omschrijving |
+|-----------|--------------|
+| `-ComputerName` | Sessiehosts, bv. `lem-avd-4,lem-avd-5,lem-avd-6`, via WinRM (standaard: deze machine) |
+| `-Credential` | Referenties voor de remoting-sessies |
+| `-WebhookUrl` / `-WebhookToken` | n8n-webhook en token - nodig op een host zonder `config.json`, anders vervangen ze wat er staat |
+| `-Account` / `-App` | De accounts / apps in `config.json` vervangen |
+| `-IntervalMinutes` | Hoe vaak de taak draait (standaard: het interval van de bestaande taak, anders `30`) |
+| `-Then` | `None` (standaard), `Check` of `Repair` |
+| `-Restart` | Met `-Then Repair`: een host herstarten als dat nodig is en er niemand is aangemeld |
+| `-StoreLatest` | Met `-Then Repair`: `Repair-M365AppsHost.ps1 -StoreLatest` op elke host. Alleen op de host zelf (het plakblok): over `-ComputerName` kan niemand de Entra-aanmelding beantwoorden |
+| `-WorkingDir` | De map van de watchdog op de hosts (standaard: `C:\IT\AppWatchdog`) |
+
+**Voorbeelden**
+
+```powershell
+# De hele pool bijwerken, met behoud van webhook en instellingen van elke host, en kijken
+.\Install-M365AppsWatchdog.ps1 -ComputerName lem-avd-4,lem-avd-5,lem-avd-6 -Then Check -Confirm:$false
+
+# Een nieuwe host
+.\Install-M365AppsWatchdog.ps1 -ComputerName lem-avd-7 -WebhookUrl 'https://n8n.example.com/webhook/m365-apps' -WebhookToken '<token>' -Confirm:$false
+
+# De pool in drain-modus bijwerken en herstellen, elke host herstarten als dat nodig is
+.\Install-M365AppsWatchdog.ps1 -ComputerName lem-avd-4,lem-avd-5,lem-avd-6 -Then Repair -Restart -Confirm:$false
+```
+
+**Opmerkingen**
+- Exitcode `0` overal geïnstalleerd (en `-Then` gezond), `1` een host mislukte, `2` geïnstalleerd en gezond maar een host heeft een herstart nodig.
+- Vanuit een checkout installeert het wat in de checkout staat: eerst pullen. Op zichzelf (geen checkout ernaast) installeert het de vier scripts op de commit die erin vastligt - verplaats die pin, en die in het blok hierboven, als ze veranderen.
+- `-Install` registreert de taak opnieuw, dus zijn eerste run is 2 minuten later.

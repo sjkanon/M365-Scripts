@@ -1115,7 +1115,7 @@ De engine is standaard `Graph` als `-Mailbox` is opgegeven en anders `Purview`. 
 
 | Engine | Recht |
 |--------|-----------|
-| `Purview` | Lidmaatschap van de rol **Search And Purge** — in de praktijk de rolgroep *Organization Management* of *eDiscovery Manager* in de Purview-complianceportal. Maakt gedelegeerd verbinding via `Connect-IPPSSession -EnableSearchOnlySession`, en bereikt een GDAP-klant met `-DelegatedOrganization` (een eigen aanroep van het script, omdat `Connect-M365Exchange -IncludeCompliance` `-EnableSearchOnlySession` niet doorgeeft) |
+| `Purview` | Lidmaatschap van de rol **Search And Purge** — in de praktijk de rolgroep *Organization Management* of *eDiscovery Manager* in de Purview-complianceportal. Maakt gedelegeerd verbinding via `Connect-IPPSSession -EnableSearchOnlySession`, een eigen aanroep van het script, zodat er geen Exchange Online-sessie naast wordt geopend. Een GDAP-klant wordt bereikt met `-DelegatedOrganization`; buiten GDAP kom je uit in de tenant van het account waarmee je aanmeldt, dus meld je aan met een beheerder van de doeltenant - `-TenantId` stuurt de Purview-aanmelding daar niet naartoe |
 | `Graph` | Standaard app-only `Mail.ReadWrite` — **dat hoef je niet zelf te regelen**, zie de drie routes hieronder. Of `-Delegated` met Full Access op de doelmailboxen |
 
 **Hoe de Graph-engine (en `-VerifyWithGraph`) aan toegang komt**

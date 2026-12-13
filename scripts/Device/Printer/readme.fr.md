@@ -6,6 +6,8 @@
 
 Installe des pilotes d'imprimante et des imprimantes TCP/IP à partir d'un seul fichier JSON. Les pilotes sont téléchargés depuis un dépôt GitHub (asset de release ou dossier), une URL https quelconque ou un partage.
 
+[`Export-Printer.ps1`](#export-printerps1) fait l'inverse : il lit les imprimantes d'une machine existante et écrit ce même JSON, avec les pilotes à côté, dans un seul zip.
+
 Conçu pour s'exécuter sans surveillance après qu'une image de référence (golden image) a provisionné un nouveau serveur ou hôte de session. Au premier démarrage, il attend le spouleur d'impression et le réseau au lieu d'échouer, et comme chaque exécution est idempotente, la même commande peut aussi s'exécuter à chaque démarrage.
 
 ---
@@ -14,7 +16,9 @@ Conçu pour s'exécuter sans surveillance après qu'une image de référence (go
 
 | Script | Description |
 |--------|-------------|
+| [`Export-Printer.ps1`](Export-Printer.ps1) ([docs](#export-printerps1)) | Exporter les imprimantes d'une machine - paramètres en fichier JSON, pilotes, tickets d'impression complets - dans un zip dans `C:\Temp`, prêt pour `Install-Printer.ps1` sur une autre |
 | [`Install-Printer.ps1`](Install-Printer.ps1) ([docs](#install-printerps1)) | Installer des pilotes d'imprimante (téléchargés depuis GitHub) et des imprimantes décrits dans un fichier JSON |
+| [`New-PrinterGroup.ps1`](New-PrinterGroup.ps1) ([docs](#new-printergroupps1)) | Un groupe de sécurité AD ou Entra ID par imprimante (`SG-U-PRINTM-<imprimante>`) à partir d'une matrice imprimantes x utilisateurs, membres ajoutés, et les SID des groupes écrits comme autorisations dans `printers.json` |
 
 ## Fichiers
 
@@ -70,7 +74,7 @@ Un appareil déjà conforme ne coûte qu'une lecture du JSON. Rien n'est téléc
 | `githubRelease` | `repository` (`propriétaire/nom`), `tag` (par défaut `latest`), `asset` (nom, caractères génériques autorisés — doit correspondre à un seul asset) |
 | `github` | `repository`, `path` (un `.zip` ou un dossier contenant l'INF), `ref` (branche/tag/commit, par défaut : la branche par défaut) |
 | `url` | `url` (https) — un `.zip`, un `.cab` ou un fichier seul |
-| `path` | `path` vers un dossier ou un `.zip` ; les chemins relatifs partent du dossier du JSON |
+| `path` | `path` vers un dossier ou un `.zip` ; les chemins relatifs partent de l'emplacement du JSON - son dossier sur disque, ou son URL (avec le jeton SAS ou une autre requête reprise). En https, ce doit être un fichier (`.zip`), pas un dossier |
 | *(toutes)* | `sha256` — facultatif, vérifié avant l'extraction (fichiers seuls uniquement) |
 
 | Champ imprimante | Description |
@@ -123,7 +127,7 @@ Une file peut être réservée à un ou plusieurs groupes, par exemple un bac à
 | `manage` | Aussi modifier l'imprimante elle-même (paramètres, partage, autorisations) |
 
 - `principal` est `DOMAINE\Groupe`, un utilisateur ou groupe local, ou un **SID**. Un groupe Entra ID ne peut être indiqué que par son SID (`S-1-12-1-…`, depuis Entra ID ou `whoami /groups` d'un membre). `Everyone`, `Authenticated Users`, `Users`, `Interactive`, `Administrators` et `SYSTEM` sont compris en anglais, sur un Windows de n'importe quelle langue
-- Les principaux listés reçoivent cet accès ; **Everyone et tout autre utilisateur ou groupe perdent le leur**, y compris le compte qui a installé l'imprimante. Administrators, SYSTEM, CREATOR OWNER, les packages d'application et les identités de service gardent toujours leur accès — l'impression depuis des applications empaquetées comme le nouvel Outlook dépend de ces entrées, elles ne sont donc jamais supprimées. `[]` signifie administrateurs uniquement
+- Uniquement avec `-ApplyPermissions` (NinjaOne `applyPermissions`) ; sans lui, le champ est ignoré et l'ACL reste telle quelle, de sorte qu'un seul JSON sert aux clients avec et sans groupes d'impression. Les principaux listés reçoivent cet accès ; **Everyone et tout autre utilisateur ou groupe perdent le leur**, y compris le compte qui a installé l'imprimante. Administrators, SYSTEM, CREATOR OWNER, les packages d'application et les identités de service gardent toujours leur accès — l'impression depuis des applications empaquetées comme le nouvel Outlook dépend de ces entrées, elles ne sont donc jamais supprimées. `[]` signifie administrateurs uniquement. Un principal `print` introuvable bloque cette file (fail closed) ; un principal `manage` ou `manageDocuments` - comme le compte administrateur avec lequel une file exportée a été créée - est omis avec un avertissement et la file est installée
 - **Échec sécurisé :** un groupe introuvable empêche la création de cette file (`-CheckOnly` le signale à l'avance), et une nouvelle file dont les autorisations ne peuvent être définies est supprimée plutôt que laissée ouverte à tous. Une file existante garde ses anciennes autorisations et l'exécution échoue. Au premier démarrage, un nom introuvable est retenté jusqu'à 2 minutes, le temps qu'un contrôleur de domaine soit joignable
 - Comparaison par le sens, pas par le texte : Windows peut enregistrer une entrée autrement qu'elle a été donnée, et cela ne compte pas comme une modification. Les autorisations sont vérifiées à chaque exécution, donc un groupe ajouté à la main dans les propriétés de l'imprimante est retiré — le JSON fait foi
 - Les autorisations décident qui peut imprimer sur la file. Qu'un utilisateur sans accès la *voie* encore dans la liste dépend de l'application et n'est pas contrôlé par ce script
@@ -132,7 +136,7 @@ Une file peut être réservée à un ou plusieurs groupes, par exemple un bac à
 
 | Paramètre | Description |
 |-----------|-------------|
-| `-ConfigPath` | Le JSON : chemin local/UNC ou URL https (p. ex. un lien raw dans le même dépôt GitHub) |
+| `-ConfigPath` | D'où viennent les imprimantes : `printers.json`, un dossier qui le contient, ou un zip d'export - sur disque, sur un partage ou en https (GitHub raw, un blob Azure Storage avec son jeton SAS, tout serveur web). Une URL sans nom de fichier est un dossier contenant `printers.json` |
 | `-Printer` | Uniquement ces imprimantes du JSON (noms, caractères génériques autorisés). Par défaut : toutes |
 | `-GitHubToken` | Jeton pour un dépôt privé (à défaut, `$env:GITHUB_TOKEN`). Envoyé uniquement aux hôtes de GitHub, jamais à une source `url` |
 | `-Proxy` | Proxy pour chaque téléchargement, p. ex. `http://proxy.contoso.local:8080`. En SYSTEM, il n'y a pas de proxy utilisateur à reprendre ; utilise les informations d'identification du compte ordinateur |
@@ -141,8 +145,10 @@ Une file peut être réservée à un ou plusieurs groupes, par exemple un bac à
 | `-WaitSeconds` | Délai accordé à une machine fraîchement provisionnée pour le spouleur, le réseau et la fin d'une autre exécution de ce script (par défaut : `300`, `0` = pas d'attente) |
 | `-CheckOnly` | Rapport uniquement, aucune modification. Le code de sortie `2` signifie qu'il y a du travail |
 | `-Quiet` | N'afficher rien sauf s'il y a du travail ou un échec |
-| `-Force` | Réinstaller les pilotes même si la version correspond |
+| `-Force` | Réinstaller les pilotes même si la version correspond, et réessayer les paramètres par défaut et les bacs qu'un pilote a refusés lors d'une exécution précédente |
 | `-SkipSignatureCheck` | Ignorer la vérification de signature du catalogue faite par le script (Windows refuse toujours les pilotes de paquet non signés) |
+| `-ApplyPermissions` | Appliquer les `permissions` du JSON (groupes d'impression, gestionnaires). Sans lui, elles sont ignorées : les imprimantes sont installées sans groupes et l'ACL de chaque file reste telle quelle (Tout le monde peut imprimer) |
+| `-ApplySettings` | Appliquer le ticket d'impression complet de chaque imprimante (chaque paramètre du fabricant : agrafage, finition, qualité, ...) depuis son `printTicket`, ou `settings/<imprimante>.xml` à côté du JSON. D'abord le ticket, puis recto verso/couleur/papier/bac du JSON par-dessus. Appliqué une fois par ticket (SHA256 sous `HKLM:\SOFTWARE\M365-Scripts\InstallPrinter\PrintTickets`), pour que les modifications ultérieures des utilisateurs ne soient pas écrasées à chaque exécution. Un ticket refusé par le pilote donne un avertissement et n'est réessayé que si le fichier change |
 
 **Exemples**
 
@@ -210,13 +216,16 @@ az vm run-command invoke -g <resource-group> -n <vm> --command-id RunPowerShellS
 | `2` | Uniquement avec `-CheckOnly` : il y a du travail |
 
 **Ce qui évite une exécution en échec**
-- **Tout le JSON est vérifié avant toute action** : champs obligatoires, champs inconnus (une faute de frappe comme `adress` ou `loaction` est une erreur, pas ignorée en silence), noms en double, caractères refusés par Windows dans un nom d'imprimante, adresses IP/noms d'hôte, numéros de port, valeurs de `duplex`/`ensure`, `true`/`false` écrits comme du texte, et deux imprimantes sur un même port avec des adresses différentes. Tous les problèmes sont listés d'un coup, et rien n'est modifié
+- **Tout le JSON est vérifié avant toute action** : champs obligatoires, champs inconnus (une faute de frappe comme `adress` ou `loaction` est une erreur, pas ignorée en silence), noms en double, caractères refusés par Windows dans un nom d'imprimante, adresses IP/noms d'hôte, numéros de port, un `portName` contenant `[ ] * ?`, valeurs de `duplex`/`ensure`, un `paperSize` inconnu de Windows (avec les noms les plus proches), `true`/`false` écrits comme du texte, et deux imprimantes sur un même port avec des adresses différentes. Tous les problèmes sont listés d'un coup, et rien n'est modifié
+- **Les imprimantes sont trouvées par leur nom exact** : `Get-Printer -Name` lit un nom comme un motif générique, si bien qu'une file comme `Bureau [A3]` n'était jamais trouvée et était ajoutée à nouveau à chaque exécution. Les imprimantes sont désormais recherchées, modifiées et supprimées par leur nom exact
 - **L'INF est vérifié avant que pnputil le voie** : classe imprimante, une section pour cette architecture (un paquet uniquement x86 sur un serveur x64 est signalé comme tel), le nom exact du pilote parmi les modèles déclarés — avec, dans l'erreur, les noms qu'il déclare *réellement*, les plus proches d'abord — et un catalogue signé pour cette architecture
 - **Les téléchargements sont vérifiés** : une page de blocage de proxy, un portail de connexion ou une erreur GitHub enregistrés en `.zip` sont refusés, de même qu'un fichier qui n'est ni un zip ni un cab ; 1 Go libre est exigé avant tout téléchargement
-- **Une seule exécution à la fois** : une tâche de démarrage et un job RMM qui se chevauchent s'attendent via un verrou à l'échelle de la machine (jusqu'à `-WaitSeconds`) au lieu d'installer deux fois le même pilote. Une exécution interrompue à mi-chemin est détectée et la suivante reprend à partir de ce qu'elle a laissé
+- **Une seule exécution à la fois** : une tâche de démarrage et un job RMM qui se chevauchent s'attendent via un verrou à l'échelle de la machine (jusqu'à `-WaitSeconds`) au lieu d'installer deux fois le même pilote. Cela vaut aussi entre une exécution en tant que SYSTEM et une exécution lancée à la main par un administrateur. Une exécution interrompue à mi-chemin est détectée et la suivante reprend à partir de ce qu'elle a laissé
 - **Le spouleur** : au premier démarrage, il est démarré et attendu jusqu'à ce qu'il réponde vraiment, pas seulement jusqu'à ce qu'il indique Running. S'il s'arrête ou se bloque pendant une installation — fréquent juste après l'arrivée d'un pilote de fabricant —, il est redémarré et cette étape est retentée une fois. Il n'est volontairement *pas* redémarré après chaque pilote, comme le font certains scripts publiés : sur un hôte de session en service, cela interrompt l'impression de tout le monde
 - **Le JSON d'une URL est mis en cache** dans `-WorkingDir`. Si l'URL est injoignable, la dernière copie valide est utilisée avec un avertissement, pour qu'un hôte qui démarre pendant une panne de GitHub garde ses imprimantes
 - **Le code du fabricant est isolé** : la lecture et l'écriture des paramètres d'impression par défaut s'exécutent dans un job avec délai, car certains pilotes universels s'y bloquent
+- **Les paramètres qu'un pilote n'accepte pas ne sont pas réessayés sans fin** : après avoir défini le recto verso, la couleur, le format de papier ou le bac, le script les relit. Ce que le pilote n'a pas accepté (la couleur sur une imprimante monochrome, un bac qu'il ignore) est signalé une fois et enregistré sous `HKLM:\SOFTWARE\M365-Scripts\InstallPrinter\RefusedSettings`, afin que les exécutions suivantes - et `-CheckOnly` - ne le comptent plus comme du travail. Une nouvelle valeur dans le JSON, un autre pilote ou `-Force` le réessaie
+- **Un package fabricant avec un INF défectueux** : un INF vide ou illisible parmi les dizaines d'un package universel est ignoré au lieu de faire échouer le pilote. La sortie de pnputil et expand.exe sur stderr n'interrompt plus l'appel dans Windows PowerShell 5.1 avant la lecture du code de sortie
 - **Un pilote en échec n'arrête pas les autres** : ses imprimantes sont ignorées et signalées, toutes les autres sont installées, et le code de sortie est `1`. Les fichiers téléchargés du pilote en échec sont conservés pour analyse ; après une installation réussie, ils sont supprimés (le magasin de pilotes garde sa propre copie)
 - **Une adresse modifiée** est appliquée : avec les noms de port par défaut, l'imprimante passe au nouveau port `IP_<address>` et l'ancien est supprimé dès qu'il n'est plus utilisé ; un port nommé utilisé uniquement par cette imprimante est reconstruit sur place. Un port partagé avec d'autres imprimantes n'est pas modifié à leur insu
 - **Détection** : une exécution sans erreur écrit `ConfigSha256`, `ConfigPath`, `LastSuccess` et `Printers` sous `HKLM:\SOFTWARE\M365-Scripts\InstallPrinter`. Une règle de détection Intune ou une condition RMM peut comparer ce hachage à celui du JSON, et distinguer « installé avec la configuration actuelle » de « installé avec celle du mois dernier »
@@ -230,7 +239,107 @@ az vm run-command invoke -g <resource-group> -n <vm> --command-id RunPowerShellS
 - Les codes de sortie `pnputil` `0`, `259` (aucun périphérique en attente — normal pour les imprimantes), `3010` et `1641` (redémarrage) comptent comme une réussite. Pour tout autre code, le message renvoie à `C:\Windows\INF\setupapi.dev.log`
 - Il n'existe pas de `Set-PrinterPort` : un port qui existe déjà pour une autre adresse est signalé, pas recréé, car d'autres imprimantes peuvent l'utiliser. Donnez à l'imprimante son propre `portName`
 - `Set-PrintConfiguration` exécute le code propre au pilote du fabricant et se bloque avec certains pilotes universels ; il s'exécute donc dans un job avec un délai de 2 minutes. Un échec à cet endroit est un avertissement — l'imprimante est installée malgré tout
+- Un `-WorkingDir` ou `-LogPath` relatif est rendu absolu par rapport au dossier courant au démarrage, et une exécution avec `-NonInteractive` ne demande jamais de confirmation (auparavant, `Read-Host` y échouait)
 - L'imprimante par défaut est un réglage par utilisateur et n'est volontairement pas gérée : en SYSTEM, il n'y a pas d'utilisateur pour qui la définir
 - Lancé en 32 bits (Intune Management Extension, certains agents RMM), le script se relance en 64 bits, car `pnputil` n'existe pas sous SysWOW64. Lancé à la main sans élévation, il la demande
-- Variables de script NinjaOne : `configPath`, `printer`, `githubToken`, `workingDir`, `logPath`, `waitSeconds`, `proxy`, et les cases à cocher `checkOnly`, `whatIf`, `quiet`, `force`, `skipSignatureCheck`
+- Variables de script NinjaOne : `configPath`, `printer`, `githubToken`, `workingDir`, `logPath`, `waitSeconds`, `proxy`, et les cases à cocher `checkOnly`, `whatIf`, `quiet`, `force`, `skipSignatureCheck`, `applyPermissions`, `applySettings`
 - `-CheckOnly` sert de contrôle de santé pour une condition RMM ou une tâche de détection planifiée : le code de sortie `2` signifie que l'appareil ne correspond pas au JSON
+
+---
+
+### Export-Printer.ps1
+
+L'inverse de `Install-Printer.ps1` : lit les imprimantes de cette machine et écrit un zip, par défaut `C:\Temp\PrinterExport_<ordinateur>_<yyyyMMdd-HHmmss>.zip`. Rien n'est modifié sur la machine.
+
+| Dans le zip | Contenu |
+|-------------|---------|
+| `printers.json` | Les imprimantes et leurs paramètres au format d'Install-Printer : pilote, adresse, nom/numéro de port, file LPR, SNMP, emplacement, commentaire, partage, recto verso, couleur, format de papier, bac par défaut (`inputBin`) et autorisations. Chaque pilote pointe vers son propre zip à côté (`"type": "path"`, `drivers/<nom>.zip`) |
+| `drivers\<nom du pilote>.zip` | Le package de pilote complet tel que le magasin de pilotes le conserve : INF, catalogue signé et binaires - ce à partir de quoi `pnputil` installe. Les pilotes fournis avec Windows (`ntprint.inf`, `prnms*.inf`) ne sont pas copiés |
+| `settings\<imprimante>.xml` | Le ticket d'impression par défaut complet de chaque imprimante, y compris chaque paramètre du fabricant que les champs JSON ne couvrent pas. Le `printTicket` de l'imprimante pointe vers lui ; Install-Printer l'applique avec `-ApplySettings` |
+| `inventory.json` | Tout ce qui a été lu, aussi pour les imprimantes que le JSON ne peut pas décrire (WSD, USB, PDF, OneNote, fax, connexions à un serveur d'impression), avec la raison de leur absence de `printers.json` et le `PermissionSDDL` brut |
+| `<ordinateur>.printerExport` | Uniquement avec `-PrintBrm` : la sauvegarde Printer Migration propre à Windows |
+
+Sur la machine cible : `.\Install-Printer.ps1 -ConfigPath <le zip> -CheckOnly`, puis sans `-CheckOnly` - le zip tel quel (local, UNC ou une URL), ou décompressé sur un partage, dans un dépôt GitHub ou un conteneur Azure Storage avec `-ConfigPath` pointant vers son `printers.json`. Les chemins relatifs des pilotes sont résolus par rapport à l'emplacement du JSON. Les dossiers de pilotes d'un export plus ancien ne fonctionnent que depuis le disque : en https, un dossier ne peut pas être téléchargé.
+
+**Paramètres**
+
+| Paramètre | Description |
+|-----------|-------------|
+| `-Printer` | Uniquement ces imprimantes (noms, caractères génériques autorisés). Par défaut : toutes |
+| `-OutputPath` | Dossier du zip (par défaut : `C:\Temp`), créé s'il manque |
+| `-NoDriver` | Paramètres seulement, sans fichiers de pilote - `printers.json` ne liste alors aucun pilote, la cible doit donc déjà les avoir |
+| `-PrintBrm` | Faire aussi une sauvegarde `PrintBrm.exe -b` et la mettre dans le zip. Nécessite les droits administrateur |
+
+**Exemples**
+
+```powershell
+# Toutes les imprimantes, leurs paramètres et pilotes vers C:\Temp
+.\Export-Printer.ps1
+
+# Uniquement les imprimantes Office, paramètres seulement
+.\Export-Printer.ps1 -Printer 'Office*' -NoDriver
+
+# Aussi une sauvegarde PrintBrm, le zip sur un partage
+.\Export-Printer.ps1 -PrintBrm -OutputPath \\fs01\it$\exports
+```
+
+**Remarques**
+- Seules les imprimantes TCP/IP (Standard TCP/IP Port) vont dans `printers.json`, car c'est ce qu'Install-Printer crée. Une imprimante qu'il refuserait - un nom avec `\ , !`, une adresse qui n'est ni une adresse IP ni un nom d'hôte - est signalée et reste uniquement dans `inventory.json`
+- Une imprimante sur un moniteur de port du fabricant (EpsonNet Print, IPP) dont le nom de port contient l'adresse - `10.1.50.235:`, `http://10.0.5.20:631/ipp` - est exportée comme port Standard TCP/IP (RAW 9100) vers cette adresse, avec son pilote et ses paramètres, un avertissement et une note dans sa `description` : ce moniteur de port n'existe que là où le logiciel du fabricant est installé. Imprimez une page de test sur la cible
+- Les champs ne sont écrits que lorsqu'ils diffèrent des valeurs par défaut d'Install-Printer (port `IP_<adresse>`, port 9100, SNMP désactivé), si bien que le fichier se lit comme écrit à la main
+- Les autorisations ne sont exportées que si elles diffèrent du défaut Windows (Everyone peut imprimer). Administrators, SYSTEM, CREATOR OWNER et les identités d'application sont omis, car Install-Printer les garde toujours. De même pour « manage » du compte avec lequel la file a été créée : Windows l'accorde au créateur, il est donc omis quand ce compte est membre du groupe local Administrators (directement ou via un groupe de domaine), ou est un compte local qui n'existe plus (le compte d'installation d'une image). Une file sans rien d'autre que Everyone qui imprime n'a alors aucune `permissions`. Les groupes connus sont écrits sous leur nom anglais, un utilisateur ou groupe Entra ID par son SID (un `AzureAD\nom` ne se résout nulle part ailleurs), un compte local de cette machine avec un avertissement
+- Les paramètres d'impression sont lus dans un job avec un délai de 60 secondes, car certains pilotes universels se bloquent dans `Get-PrintConfiguration` ; un échec y est un avertissement et l'imprimante est exportée sans eux
+- Les droits administrateur ne sont pas nécessaires, sauf pour `-PrintBrm`. Lancé en 32 bits, le script se relance en 64 bits, car le magasin de pilotes n'est pas visible depuis SysWOW64
+- Variables de script NinjaOne : `printer`, `outputPath`, et les cases à cocher `noDriver`, `printBrm`
+
+---
+
+### New-PrinterGroup.ps1
+
+Transforme une matrice imprimantes x utilisateurs - copiée depuis Excel - en un groupe de sécurité par imprimante, dans **Active Directory** ou **Entra ID**, nommé `<Prefix><nom de l'imprimante>` sans espaces (`Office - Duplex` → `SG-U-PRINTM-Office-Duplex`), et y ajoute les utilisateurs cochés. Avec `-ConfigPath`, il écrit chaque groupe dans l'entrée de cette imprimante dans `printers.json` sous la forme `"permissions": [ { "principal": <le groupe>, "access": "print" } ]`, si bien qu'`Install-Printer.ps1` autorise ce groupe à imprimer et retire ce droit à Everyone ; les entrées `manage` sont conservées. Aperçu par défaut ; `-Apply` modifie l'annuaire et le fichier.
+
+**AD ou Entra ID** - une ACL d'imprimante est vérifiée contre le jeton de connexion Windows de l'utilisateur, le groupe doit donc être l'un de ceux que ce jeton contient :
+
+| | Les utilisateurs se connectent avec | Groupes | Dans `printers.json` |
+|---|---|---|---|
+| `-Directory AD` | un compte AD : serveur ou hôte de session joint au domaine ou hybride, serveur d'impression classique | créés dans `-OU` - choisissez-en une qu'Entra Connect synchronise, ils apparaissent aussi dans Entra ID | `DOMAINE\SG-U-PRINTM-...` |
+| `-Directory Entra` | un compte Entra ID sur un appareil joint à Entra | groupes cloud | leur SID `S-1-12-1-...`, calculé à partir de l'ID d'objet |
+| `-Directory Entra -AdWriteback` | un compte AD (hybride), mais les groupes sont gérés dans Entra ID | groupes cloud qu'Entra Cloud Sync provisionne dans AD (« Microsoft Entra ID to AD sync ») | la copie AD, `DOMAINE\<son sAMAccountName>` |
+
+Dans un environnement hybride, c'est `-Directory AD` : un groupe cloud n'atteint jamais le jeton d'une connexion AD, et la file refuserait tout le monde. `-Directory Entra` avertit quand les utilisateurs de la matrice sont synchronisés depuis AD. Dans les deux cas, un nouveau membre obtient l'accès à sa prochaine connexion.
+
+La matrice : première colonne les noms d'imprimante, ligne d'en-tête les utilisateurs (nom d'affichage, UPN, ou `DOMAINE\compte` pour AD), toute cellule non vide (`x`) signifie un accès. Séparée par tabulation, point-virgule ou virgule ; un en-tête sans la cellule vide en haut à gauche, comme Excel le copie, convient. `Nom (SERVICE)` correspond aussi au nom d'affichage `Nom`. Un nom qui ne correspond à aucun utilisateur, ou à plusieurs, est signalé et ignoré.
+
+**Paramètres**
+
+| Paramètre | Description |
+|-----------|-------------|
+| `-MatrixPath` | Le fichier de matrice |
+| `-Directory` | `AD` ou `Entra` (par défaut) |
+| `-OU` | AD : nom distinctif de l'OU des nouveaux groupes. Obligatoire dès qu'un groupe doit être créé |
+| `-AdWriteback` | Entra : les groupes arrivent dans AD via Cloud Sync ; met leurs copies AD dans `printers.json` et vérifie que les membres sont arrivés. Nécessite Graph (PowerShell 7) et le module ActiveDirectory sur la même machine jointe au domaine |
+| `-Prefix` | Préfixe des noms de groupe (par défaut : `SG-U-PRINTM-`). AD limite un nom de groupe à 64 caractères ; un nom plus long arrête l'exécution avant toute modification |
+| `-ConfigPath` | `printers.json` dans lequel écrire les autorisations. Les entrées `manage`/`manageDocuments` sont conservées, `Everyone` et les autres entrées `print` remplacées ; un `.bak` est écrit d'abord. Un groupe n'est écrit qu'une fois qu'il existe - Install-Printer refuse de créer une file dont le groupe ne se résout pas. Install-Printer ne les applique qu'avec `-ApplyPermissions` |
+| `-RemoveExtraMembers` | Retirer aussi les membres que la matrice ne coche pas (par défaut : signalés, laissés en place) |
+| `-TenantId` | Entra : tenant cible ; `-TenantId` vaut par défaut le tenant client GDAP (`$global:cid` / `$env:M365_CUSTOMER_TENANTID`) |
+| `-Apply` | Créer les groupes, modifier les membres, écrire le JSON. Sans : rapport uniquement |
+
+**Exemples**
+
+```powershell
+# Hybride / sur site : ce qui serait créé dans AD
+.\New-PrinterGroup.ps1 -MatrixPath .\printer-matrix.tsv -Directory AD
+
+# Créer les groupes AD et en faire le droit d'impression des files
+.\New-PrinterGroup.ps1 -MatrixPath .\printer-matrix.tsv -Directory AD -OU 'OU=Printers,OU=Groups,DC=contoso,DC=local' -ConfigPath .\printers.json -Apply
+
+# Appareils joints à Entra : groupes cloud
+.\New-PrinterGroup.ps1 -MatrixPath .\printer-matrix.tsv -TenantId contoso.com -ConfigPath .\printers.json -Apply
+```
+
+**Remarques**
+- **Cloud Sync pour `-AdWriteback`** : mettez les groupes dans l'étendue de la configuration (groupes sélectionnés, ou tous les groupes avec un filtre tel que `displayName` REGEX MATCH `^SG-U-PRINTM-`) ; activez **Provision membership to on-premises users** - désactivé par défaut, et sans lui les copies AD restent vides ; et ajoutez un mappage `sAMAccountName` (p. ex. `[displayName]`), sinon la copie AD reçoit un nom aléatoire - cela fonctionne, mais se lit mal dans une ACL. La copie AD est trouvée par `displayName` et son `msDS-ExternalDirectoryObjectId` ; un groupe pas encore réécrit est signalé et laissé hors du JSON - relancez après le prochain cycle de provisionnement
+- **Où** : l'exécution nomme d'abord la cible - le domaine AD et le contrôleur de domaine utilisé (l'émulateur PDC, pour qu'un groupe tout juste créé soit là quand les membres sont ajoutés), ou le tenant Entra - et `-Apply` demande confirmation avant toute création (`-Confirm:$false` saute cette question). Sans `-TenantId`, Entra utilise le client GDAP, sinon le tenant auquel vous vous connectez, ou celui d'une session Graph déjà ouverte dans cette fenêtre
+- `-Directory AD` nécessite le module ActiveDirectory (RSAT) sur une machine jointe au domaine et fonctionne sous Windows PowerShell 5.1 ; `-Directory Entra` nécessite PowerShell 7 et Microsoft Graph (`Group.ReadWrite.All`, `User.Read.All`)
+- `-Directory Entra` n'utilise pas `Connect-M365.ps1` : la connexion (GDAP ou un compte administrateur ordinaire) se fait au préalable. Une session Graph existante pour le tenant cible est réutilisée ; sinon le script se connecte lui-même de manière interactive avec `Connect-MgGraph` (par exemple en tant que `admin@tenant.onmicrosoft.com`) et se déconnecte à la fin
+- Gardez la matrice hors de ce dépôt : elle nomme de vraies personnes. Le dossier `local/`, ignoré par git, convient très bien

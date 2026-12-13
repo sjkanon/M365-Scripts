@@ -1115,7 +1115,7 @@ Le moteur est `Graph` par défaut lorsque `-Mailbox` est fourni, et `Purview` si
 
 | Moteur | Autorisation |
 |--------|-----------|
-| `Purview` | Appartenance au rôle **Search And Purge** — en pratique le groupe de rôles *Organization Management* ou *eDiscovery Manager* dans le portail de conformité Purview. Se connecte en délégué via `Connect-IPPSSession -EnableSearchOnlySession`, et atteint un client GDAP avec `-DelegatedOrganization` (un appel propre au script, car `Connect-M365Exchange -IncludeCompliance` ne transmet pas `-EnableSearchOnlySession`) |
+| `Purview` | Appartenance au rôle **Search And Purge** — en pratique le groupe de rôles *Organization Management* ou *eDiscovery Manager* dans le portail de conformité Purview. Se connecte en délégué via `Connect-IPPSSession -EnableSearchOnlySession`, un appel propre au script, pour ne pas ouvrir de session Exchange Online à côté. Un client GDAP est atteint avec `-DelegatedOrganization` ; hors GDAP, vous arrivez dans le tenant du compte avec lequel vous vous connectez, connectez-vous donc avec un administrateur du tenant cible - `-TenantId` n'y redirige pas la connexion Purview |
 | `Graph` | `Mail.ReadWrite` en app-only par défaut — **vous n'avez pas à le mettre en place vous-même**, voir les trois voies ci-dessous. Ou `-Delegated` avec Full Access sur les boîtes aux lettres cibles |
 
 **Comment le moteur Graph (et `-VerifyWithGraph`) obtient son accès**

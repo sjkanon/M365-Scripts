@@ -37,6 +37,7 @@
     # Test-RequiredModules.ps1 accepts these; anything else missing from Modules is reported.
     NotManaged = @{
         'ActiveDirectory'   = 'Windows feature (RSAT), not on the PowerShell Gallery'
+        'GroupPolicy'       = 'Windows feature (RSAT / GPMC), not on the PowerShell Gallery'
         'WebAdministration' = 'Windows feature (IIS), not on the PowerShell Gallery'
         'AzureAD'           = 'Retired and removed from the PowerShell Gallery'
         'Microsoft.Graph'   = 'The whole SDK; only named in install hints, scripts load the submodules above'

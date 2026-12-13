@@ -29,11 +29,15 @@
                      newest build seen on this host or in a profile - only ever newer,
                      signature-checked), and Edge Update is asked to check now for the
                      unified Copilot app. Every run: when our own account has an older
-                     build than the host provisions, the app is closed in our session
-                     and registered again from the provisioned build, so step 2 starts
-                     the new build - a build that does not run is found by us, not by a
-                     customer at their next sign-in. Customers are never updated by the
-                     watchdog: Windows gives them the new build at their next sign-in.
+                     build than the host provisions and the app is closed, it is
+                     registered again from the provisioned main package in our session -
+                     a build that does not register is found by us, not by a customer
+                     at their next sign-in. It is not started for it, and an app that
+                     is open is not closed for it: it is updated at a run where it is
+                     closed. Customers are not updated here: Windows gives them the
+                     new build at their next sign-in - except a customer on a Photos or
+                     Snipping Tool build older than the host provisions (OldBuild, steps
+                     2b and 3), which makes the registration fail for everyone.
                      A new build on the host - from this step or on its own - is
                      reported once, with what it was before. Snipping Tool and Photos
                      are not updated here: the Store keeps them current, and there is
@@ -42,13 +46,23 @@
                      explorer.exe), per app: the package is registered for that user,
                      its files are there and its status is Ok - for Copilot its
                      identity package, when the host has one (its files are
-                     machine-wide). Then the app has to be
-                     running in that session; when it is not, it is started there
-                     (shell:AppsFolder\<AUMID>, or copilotapp.exe itself, through a
-                     one-off task in the user's own session) and must still be running
-                     15 seconds later.
+                     machine-wide). An app that is not running is only started when
+                     they tried to open it themselves in the last 30 minutes and
+                     Windows refused (as for a customer in step 3): then it is
+                     repaired, opened for them (shell:AppsFolder\<AUMID>, or
+                     copilotapp.exe itself, through a one-off task in the user's own
+                     session), must still be running 15 seconds later, and stays open.
+                     Otherwise it was closed or is not in use and is left closed -
+                     after an update or a repair too: the account may be someone's
+                     working session. Nothing that runs is ever closed, for an update
+                     either.
       2b. Users      Every other signed-in user (customers), once signed in for 10
                      minutes: the same registration check, without starting anything.
+                     For Photos and Snipping Tool, for every user ours included: a
+                     build older than the one the host provisions is a finding
+                     (OldBuild) - while one user holds it, every registration of the
+                     provisioned build fails for everyone signed in (0x80073CF9 with
+                     0x80070490).
                      And every attempt since the last run, by any user, to open one of
                      the apps that Windows refused (TWinUI 5961), and every failed
                      registration of their packages (AppXDeploymentServer 401/404,
@@ -65,10 +79,11 @@
                      more customers: Repair-AppxPackageStore.ps1 -Provision (Microsoft's
                      installers, signature-checked), at most once per
                      -RepairCooldownHours. Snipping Tool and Photos have no installer:
-                     when one is not provisioned it is provisioned again from the Microsoft-signed
-                     build already on the host (WindowsApps, still registered for a
-                     user) with Add-AppxProvisionedPackage -FolderPath, after removing
-                     a Deprovisioned marker (backed up to .reg). Then per user, in
+                     when one is not provisioned it is provisioned again from the
+                     Microsoft-signed package files in <WorkingDir>\Packages (signature
+                     checked, a Deprovisioned marker backed up to .reg and removed) -
+                     never from the installed folder, which Windows refuses; without
+                     the files it says where they go. Then per user, in
                      that user's own session
                      (a one-off task running a headless console, so nothing appears):
                      a package that is not registered, is broken or would not open is
@@ -76,7 +91,12 @@
                      app is not running for them, at most once per -RepairCooldownHours
                      per user and app, and never reset. In our own account an app that
                      does not start is reset (Reset-AppxPackage), also at most once per
-                     -RepairCooldownHours. Nothing is closed or
+                     -RepairCooldownHours. An OldBuild is handled first: the
+                     provisioned main package registered from its own manifest in
+                     their session, only while the app is closed (nothing is closed for
+                     it), once per -RepairCooldownHours of its own. A failed
+                     registration that left the user registered and Ok on the current
+                     build is not repaired again - nothing to do. Nothing is closed or
                      removed for a customer - no -RemoveOld, no -Latest. A user who tried to
                      open the app themselves (TWinUI 5961) in the last 30 minutes gets it
                      opened in their session once it is registered again, unless
@@ -249,8 +269,8 @@ $ErrorActionPreference = 'Stop'
 # has no package of its own to provision; Packages is filled at run time with the
 # identity package it registers for its users, when this host has one (Get-UnifiedCopilot).
 # Latest: provisioned at the newest build by Update-HostApp. FromDisk: no installer, so a
-# host that does not provision it is provisioned again from the build already in
-# WindowsApps (Add-ProvisionFromDisk). Snipping Tool and Photos are that case: the Store
+# host that does not provision it is provisioned again from the package files in
+# <WorkingDir>\Packages (Add-ProvisionFromDisk). Snipping Tool and Photos are that case: the Store
 # keeps them current, winget has them only from the msstore source (9MZ95KL8MR0L,
 # 9WZDNCRFJBH4), whose download needs an Entra admin, and Repair-AppxPackageStore.ps1
 # has no feed or installer for them. Photos is the default app for .jpg: when it does
@@ -260,7 +280,7 @@ $Apps = @(
     [PSCustomObject]@{ App = 'Outlook';      Packages = @('Microsoft.OutlookForWindows'); Exe = @('olk.exe');          Repair = 'outlook';                Latest = $true;  FromDisk = $false }
     [PSCustomObject]@{ App = 'Copilot';      Packages = @();                              Exe = @('copilotapp.exe');   Repair = 'copilot';                Latest = $false; FromDisk = $false }
     [PSCustomObject]@{ App = 'SnippingTool'; Packages = @('Microsoft.ScreenSketch');      Exe = @('SnippingTool.exe'); Repair = 'Microsoft.ScreenSketch'; Latest = $false; FromDisk = $true }
-    [PSCustomObject]@{ App = 'Photos';       Packages = @('Microsoft.Windows.Photos');    Exe = @('Photos.exe');       Repair = 'Microsoft.Windows.Photos'; Latest = $false; FromDisk = $true }
+    [PSCustomObject]@{ App = 'Photos';       Packages = @('Microsoft.Windows.Photos');    Exe = @('Photos.exe', 'Microsoft.Photos.exe'); Repair = 'Microsoft.Windows.Photos'; Latest = $false; FromDisk = $true }
 )
 $PublisherId   = '8wekyb3d8bbwe'   # Microsoft's Store publisher id, the same for Teams, Outlook, Snipping Tool and Photos
 $CopilotGuid   = '{C50565E9-CCCF-44B4-BA15-5AC5C6569197}'
@@ -487,7 +507,8 @@ function Get-UnifiedCopilot {
     $package = $null
     foreach ($pkg in @(Get-AppxPackage -AllUsers -Name '*Copilot*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin $OldCopilotPackages })) {
         try {
-            $manifest = Get-AppxPackageManifest -Package $pkg -ErrorAction Stop
+            $manifest = Read-PackageManifest $pkg
+            if (-not $manifest) { continue }
             $exes = @($manifest.Package.Applications.Application | ForEach-Object { ([string] $_.GetAttribute('Executable') -split '[\\/]')[-1] })
             if ($exes -contains $CopilotExe) { $package = $pkg; break }
         } catch { }
@@ -564,6 +585,21 @@ function Resolve-UserName {
     return $Sid
 }
 
+function Read-PackageManifest {
+    <#
+        AppxManifest.xml from the package's own folder, $null when there is none. Not
+        Get-AppxPackageManifest: run as System it looks the package up for System, which
+        has none of the apps registered - every manifest came back empty, and the launch
+        test said "its manifest names no executable" for Teams, Outlook and Photos.
+    #>
+    param($Package)
+    $location = [string] (Get-PropertyValue $Package 'InstallLocation')
+    if (-not $location) { return $null }
+    $path = Join-Path $location 'AppxManifest.xml'
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    return [xml] (Get-Content -LiteralPath $path -Raw -Encoding UTF8)
+}
+
 function Get-AppEntry {
     <#
         The AUMID to start and the process name to look for, from the package manifest:
@@ -572,11 +608,15 @@ function Get-AppEntry {
     #>
     param($Package)
     try {
-        $manifest = Get-AppxPackageManifest -Package $Package -ErrorAction Stop
-        $entry    = @($manifest.Package.Applications.Application | Where-Object {
+        $manifest = Read-PackageManifest $Package
+        if (-not $manifest) { return $null }
+        $all      = @($manifest.Package.Applications.Application)
+        $entry    = @($all | Where-Object {
                         $visual = @($_.ChildNodes | Where-Object { $_.LocalName -eq 'VisualElements' }) | Select-Object -First 1
                         -not $visual -or $visual.GetAttribute('AppListEntry') -ne 'none'
                     }) | Select-Object -First 1
+        # Photos has one application, and it is AppListEntry="none" too.
+        if (-not $entry -and $all.Count -eq 1) { $entry = $all[0] }
         if (-not $entry) { return $null }
         $exe      = ([string] $entry.GetAttribute('Executable') -split '[\\/]')[-1]
         if (-not $exe) { return $null }
@@ -666,6 +706,34 @@ function Test-UserPackage {
     return $false
 }
 
+function Test-UserCurrent {
+    <#
+        Whether the app is registered, present and Ok for this user, and - for Photos and
+        Snipping Tool - not on a build older than the one the host provisions. Asked
+        afresh, not from the cache: it reads back what a repair did.
+    #>
+    param([string] $User, $Entry)
+    if (-not (Test-UserPackage -User $User -Packages $Entry.Packages)) { return $false }
+    if (-not $Entry.FromDisk) { return $true }
+    foreach ($name in $Entry.Packages) {
+        $provisioned = Get-ProvisionedMainPackage $name
+        if (-not $provisioned) { continue }
+        $have = @(Get-AppxPackage -User $User -Name $name -ErrorAction SilentlyContinue | ForEach-Object { $v = [string] (Get-PropertyValue $_ 'Version'); if ($v) { [version] $v } } | Sort-Object -Descending) | Select-Object -First 1
+        if ($have -and $have -lt $provisioned.Version) { return $false }
+    }
+    return $true
+}
+
+# Apps our own account tried to open since the last run and Windows refused, per
+# "SID|App": only those are started by the launch test - and left open, as they wanted
+# them. Any other app that is not running was closed or is not in use and is not
+# started, after an update or a repair either: the account may be someone's working
+# session.
+$script:launchWanted = @{}
+function Set-LaunchWanted { param([string] $Sid, [string] $App) $script:launchWanted["$Sid|$App"] = $true }
+function Test-LaunchWanted { param($Session, [string] $App) return $script:launchWanted.ContainsKey(('{0}|{1}' -f $Session.Sid, $App)) }
+function Clear-LaunchWanted { param($Session, [string] $App) $script:launchWanted.Remove(('{0}|{1}' -f $Session.Sid, $App)) }
+
 function Test-AppStart {
     <#
         Start the app in the user's session; it has to come up and still be there 15
@@ -727,6 +795,45 @@ function Get-ProvisionedBuild {
     return $builds
 }
 
+function Get-ProvisionedMainPackage {
+    <#
+        The main package behind the provisioned build of $Name - its version and its
+        AppxManifest.xml - or $null when it is not on disk. The provisioned entry can be
+        the bundle, whose version differs in its first part (Snipping Tool: bundle
+        2022.2607.23.0, main package 11.2607.23.0), so the main package is matched on the
+        other three. Registering from it skips the bundle - the step that fails with
+        0x80070490 when Windows still lists a Store build whose bundle is gone.
+    #>
+    param([string] $Name)
+    $provisioned = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq $Name } |
+                     Sort-Object { [version] $_.Version } -Descending) | Select-Object -First 1
+    if (-not $provisioned) { return $null }
+    $want = [version] $provisioned.Version
+    foreach ($pkg in @(Get-AppxPackage -AllUsers -Name $Name -PackageTypeFilter Main -ErrorAction SilentlyContinue)) {
+        $v = [version] $pkg.Version
+        if ($v.Minor -ne $want.Minor -or $v.Build -ne $want.Build -or $v.Revision -ne $want.Revision) { continue }
+        $path = Join-Path ([string] $pkg.InstallLocation) 'AppxManifest.xml'
+        if ($pkg.InstallLocation -and (Test-Path -LiteralPath $path)) { return [PSCustomObject]@{ Version = $v; Manifest = $path } }
+    }
+    return $null
+}
+
+$script:provisionedMainCache = @{}
+function Get-ProvisionedMainCached {
+    <# Get-ProvisionedMainPackage, asked once per check: it reads every user's packages. #>
+    param([string] $Name)
+    if (-not $script:provisionedMainCache.ContainsKey($Name)) { $script:provisionedMainCache[$Name] = Get-ProvisionedMainPackage $Name }
+    return $script:provisionedMainCache[$Name]
+}
+
+function Get-ProvisionedMainManifest {
+    <# The AppxManifest.xml of Get-ProvisionedMainPackage, or $null. #>
+    param([string] $Name)
+    $main = Get-ProvisionedMainPackage $Name
+    if ($main) { return $main.Manifest }
+    return $null
+}
+
 function Get-HostVersion {
     <# Per app the build a sign-in gets on this host: the newest provisioned package, for Copilot the unified app Edge Update installed. #>
     $builds   = Get-ProvisionedBuild
@@ -779,59 +886,57 @@ function Update-HostApp {
 function Update-AccountApp {
     <#
         Our own accounts onto the build the host provisions, when theirs is older: the
-        app closed in that session - ours, never a customer's - and registered again
-        from the provisioned manifest, then the version read back. The launch test in
-        Get-Finding then starts the new build. A package that is not registered at all
-        is left to Test-UserApp, which reports and repairs it.
+        app registered again from the provisioned main package in that session - ours,
+        never a customer's - then the version read back, and the launch test in
+        Get-Finding starts the new build once and closes it again. Never while it runs:
+        the account may be someone's working session, so an open app is left alone and
+        updated at a run where it is closed. A package that is not registered at all is
+        left to Test-UserApp, which reports and repairs it.
     #>
     param($Sessions, $State)
     $actions = [System.Collections.Generic.List[string]]::new()
-    $builds  = Get-ProvisionedBuild
     $copilot = if (@($Apps | Where-Object { $_.App -eq 'Copilot' }).Count -gt 0) { Get-UnifiedCopilot -Refresh } else { $null }
     foreach ($session in @($Sessions | Where-Object { $_.Watched })) {
         # The unified Copilot app updates in place through Edge Update; a copilotapp.exe
-        # still running from an older build is closed in our session, so the launch
-        # test starts the new one. Once per build and account: while customers keep the
-        # old build open, Windows may start the old one for us again.
+        # still running from an older build is not closed - it moves to the new one when
+        # it is closed. Said once per build and account.
         if ($copilot -and $copilot.Path) {
             $running = @(Get-SessionProcess $session ([IO.Path]::GetFileNameWithoutExtension($CopilotExe)))
             $have    = Get-ProcessVersion $running
-            $closed  = '{0}|{1}' -f $session.Sid, $copilot.Version
-            if ($have -and $have -lt [version] $copilot.Version -and $State.CopilotClosed -ne $closed) {
-                $State.CopilotClosed = $closed
-                Write-Step "Copilot for $($session.User): running $have, Edge Update installed $($copilot.Version) - closing it for the test below"
-                $running | Stop-Process -Force -ErrorAction SilentlyContinue
-                $actions.Add("Update: $($session.Account) Copilot $have closed - the test starts $($copilot.Version)")
+            $noted   = '{0}|{1}' -f $session.Sid, $copilot.Version
+            if ($have -and $have -lt [version] $copilot.Version -and $State.CopilotClosed -ne $noted) {
+                $State.CopilotClosed = $noted
+                Write-Skip "Copilot for $($session.User): running $have, Edge Update installed $($copilot.Version) - not closed, it moves on when they close it"
             }
         }
         foreach ($entry in $Apps) {
-            foreach ($name in @($entry.Packages | Where-Object { $builds.ContainsKey($_) })) {
+            foreach ($name in @($entry.Packages)) {
+                # Main package against main package: the provisioned entry can be the
+                # bundle, whose version differs (Snipping Tool: 2022.2607 vs 11.2607) -
+                # compared with it, every run "updated" Snipping Tool to the same build.
+                $provisioned = Get-ProvisionedMainPackage $name
+                if (-not $provisioned) { continue }
                 $mine = @(Get-AppxPackage -User $session.User -Name $name -ErrorAction SilentlyContinue) |
                         Sort-Object { [version] $_.Version } -Descending | Select-Object -First 1
                 if (-not $mine) { continue }
                 $have = [version] $mine.Version
-                $want = $builds[$name].Version
+                $want = $provisioned.Version
                 if ($have -ge $want) { continue }
 
-                Write-Step "$($entry.App) for $($session.User): $have, the host provisions $want - updating"
                 $exes = @($entry.Exe | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) })
                 $appEntry = Get-AppEntry $mine
                 if ($appEntry) { $exes += $appEntry.Exe }
-                foreach ($exe in @($exes | Sort-Object -Unique)) {
-                    Get-SessionProcess $session $exe | Stop-Process -Force -ErrorAction SilentlyContinue
+                if (@($exes | Sort-Object -Unique | ForEach-Object { Get-SessionProcess $session $_ }).Count -gt 0) {
+                    Write-Skip "$($entry.App) for $($session.User): $have, the host provisions $want - open, so not updated now: at a run where it is closed"
+                    continue
                 }
-                $manifest = $builds[$name].Manifest
-                $command  = if ($manifest -and (Test-Path -LiteralPath $manifest)) {
-                                "Add-AppxPackage -Register '$manifest' -DisableDevelopmentMode -ForceApplicationShutdown"
-                            } else {
-                                "Add-AppxPackage -RegisterByFamilyName -MainPackage '${name}_$PublisherId' -ForceApplicationShutdown"
-                            }
-                Invoke-PowerShellAsUser -Session $session -Command $command | Out-Null
+                Write-Step "$($entry.App) for $($session.User): $have, the host provisions $want - updating"
+                Invoke-PowerShellAsUser -Session $session -Command "Add-AppxPackage -Register '$($provisioned.Manifest)' -DisableDevelopmentMode" | Out-Null
 
                 $now = @(Get-AppxPackage -User $session.User -Name $name -ErrorAction SilentlyContinue) |
                        ForEach-Object { [version] $_.Version } | Sort-Object -Descending | Select-Object -First 1
                 if ($now -and $now -ge $want) {
-                    Write-Ok "$($entry.App) $now registered for $($session.Account) - started by the test below"
+                    Write-Ok "$($entry.App) $now registered for $($session.Account) - not started: it was closed"
                     $actions.Add("Update: $($session.Account) $($entry.App) $have -> $now")
                 } else {
                     Write-Warn "$($entry.App) for $($session.Account) is still $now after registering $want"
@@ -904,9 +1009,12 @@ function Get-OpenFailure {
         that failed (AppXDeploymentServer 401 - package at 1, HRESULT at 3; 404 -
         package at 1, HRESULT at 2), minus $BenignAppxCodes. Fields, not message text:
         the text is translated on a Dutch or French Windows. One failure writes both
-        401 and 404, so they are counted once per user, package, code and second. The
-        user is the event's own SID; System (FSLogix registering at sign-in) becomes
-        the host. One finding per user, app, kind and code, naming the build asked for.
+        401 and 404, the one with the generic 0x80073CF9 ("install failed"), the other
+        often with the cause (0x80070490): they are counted once per user, package and
+        second, under the cause when one of them names it - counted per code, every
+        failure was reported twice. The user is the event's own SID; System (FSLogix
+        registering at sign-in) becomes the host. One finding per user, app, kind and
+        code, naming the build asked for.
 
         Our own re-registration of a user's package can itself log a failure on the
         way (one staged build missing) and still end Ok - which the next run took for
@@ -937,8 +1045,8 @@ function Get-OpenFailure {
             [PSCustomObject]@{ Kind = 'RegisterFailed'; Target = [string] $values[1]; Code = Format-HResult $values[$codeAt]; Record = $record }
         }
     )
-    $seen  = @{}
-    $found = @(foreach ($row in $rows) {
+    $seen = [ordered]@{}
+    foreach ($row in $rows) {
         if ($row.Code -in $BenignAppxCodes) { continue }
         $entry = $null; $package = $null
         foreach ($candidate in $Apps) {
@@ -952,15 +1060,18 @@ function Get-OpenFailure {
             $ownTime = [datetime]::Parse([string] $own, $null, [Globalization.DateTimeStyles]::RoundtripKind)
             if ($row.Record.TimeCreated -le $ownTime.AddMinutes(3)) { continue }
         }
-        $key = '{0}|{1}|{2}|{3:yyyyMMddHHmmss}' -f $sid, $row.Target, $row.Code, $row.Record.TimeCreated
-        if ($seen.ContainsKey($key)) { continue }
-        $seen[$key] = $true
+        $key = '{0}|{1}|{2}|{3:yyyyMMddHHmmss}' -f $sid, $row.Kind, $row.Target, $row.Record.TimeCreated
+        if ($seen.Contains($key)) {
+            if ($seen[$key].Code -eq '0x80073CF9' -and $row.Code -ne '0x80073CF9') { $seen[$key].Code = $row.Code }
+            continue
+        }
         # Name_Version_Arch_ResourceId_PublisherId: the build asked for, when the event names one.
         $parts   = $row.Target -split '_'
         $version = if ($parts.Count -ge 2 -and $parts[1] -match '^\d+(\.\d+){3}$') { $parts[1] } else { '' }
-        [PSCustomObject]@{ Sid = $sid; App = $entry.App; Package = $package; Kind = $row.Kind; Code = $row.Code; Time = $row.Record.TimeCreated
-                           Version = $version; FullName = $row.Target }
-    })
+        $seen[$key] = [PSCustomObject]@{ Sid = $sid; App = $entry.App; Package = $package; Kind = $row.Kind; Code = $row.Code; Time = $row.Record.TimeCreated
+                                         Version = $version; FullName = $row.Target }
+    }
+    $found = @($seen.Values)
     if ($found.Count -eq 0) { return }
 
     # Builds users ask for that this host does not have (see above).
@@ -1061,14 +1172,36 @@ function Test-UserApp {
         New-Finding $Session.Account $Entry.App 'Broken' "$($pkg.PackageFullName): status is $status" $pkg.Name -Sid $Session.Sid -Customer:$customer
         return
     }
+    # Photos and Snipping Tool: a user still on a build older than the one the host
+    # provisions is not only their own problem. Each registration of the provisioned
+    # build - at anyone's sign-in - makes Windows move them on too, fails on them, and
+    # fails for everyone signed in (0x80073CF9 with 0x80070490): on LEM-AVD-4 one user
+    # on Photos 2026.11080 made Photos 2608.1401 fail for four others at once.
+    # Read through Get-PropertyValue, like Status and InstallLocation above: not every
+    # package object Windows returns for another user carries every property, and
+    # $pkg.Version under Set-StrictMode aborted the whole run (LEM-AVD-4, 2026-12-10).
+    $version = [string] (Get-PropertyValue $pkg 'Version')
+    if ($Entry.FromDisk -and $version) {
+        $provisioned = Get-ProvisionedMainCached ([string] (Get-PropertyValue $pkg 'Name'))
+        $want        = Get-PropertyValue $provisioned 'Version'
+        if ($want -and [version] $version -lt [version] $want) {
+            New-Finding $Session.Account $Entry.App 'OldBuild' "$version, older than the $want this host provisions - registering it fails for everyone signed in while they hold it" $Entry.Packages[0] -Sid $Session.Sid -Customer:$customer
+            return
+        }
+    }
     if ($NoLaunch) { return }
 
     $appEntry = Get-AppEntry $pkg
-    if (-not $appEntry) { Write-Warn "$($Entry.App) $($pkg.Version) registered, but its manifest names no executable - not started"; return }
-    if (@(Get-SessionProcess $Session $appEntry.Exe).Count -gt 0) { Write-Ok "$($Entry.App) $($pkg.Version) running"; return }
-    if ($SkipLaunchTest) { Write-Ok "$($Entry.App) $($pkg.Version) registered (not running, launch test off)"; return }
-    if (Test-AppStart $Session $appEntry) { Write-Ok "$($Entry.App) $($pkg.Version) started"; return }
-    New-Finding $Session.Account $Entry.App 'WontStart' "$($pkg.Version) is registered but $($appEntry.Exe).exe did not start or did not stay up" $pkg.Name -Sid $Session.Sid
+    if (-not $appEntry) { Write-Warn "$($Entry.App) $version registered, but its manifest names no executable - not started"; return }
+    if (@(Get-SessionProcess $Session $appEntry.Exe).Count -gt 0) { Write-Ok "$($Entry.App) $version running"; return }
+    if ($SkipLaunchTest) { Write-Ok "$($Entry.App) $version registered (not running, launch test off)"; return }
+    if (-not (Test-LaunchWanted $Session $Entry.App)) { Write-Ok "$($Entry.App) $version registered, not running - not started: closed or not in use"; return }
+    if (Test-AppStart $Session $appEntry) {
+        Write-Ok "$($Entry.App) $version opened for them - they had tried to open it"
+        Clear-LaunchWanted $Session $Entry.App
+        return
+    }
+    New-Finding $Session.Account $Entry.App 'WontStart' "$version is registered but $($appEntry.Exe).exe did not start or did not stay up" $pkg.Name -Sid $Session.Sid
 }
 
 function Test-UserCopilot {
@@ -1103,9 +1236,11 @@ function Test-UserCopilot {
     $running = @(Get-SessionProcess $Session $exe)
     if ($running.Count -gt 0) { Write-Ok "Copilot $(Get-ProcessVersion $running) running"; return }
     if ($SkipLaunchTest) { Write-Ok "Copilot $($copilot.Version) installed (not running, launch test off)"; return }
+    if (-not (Test-LaunchWanted $Session 'Copilot')) { Write-Ok "Copilot $($copilot.Version) installed, not running - not started: closed or not in use"; return }
     $appEntry = Get-LaunchEntry $Session ([PSCustomObject]@{ App = 'Copilot'; Packages = @($copilot.Package | Where-Object { $_ }) })
     if ($appEntry -and (Test-AppStart $Session $appEntry)) {
-        Write-Ok "Copilot $(Get-ProcessVersion @(Get-SessionProcess $Session $exe)) started"
+        Write-Ok "Copilot $($copilot.Version) opened for them - they had tried to open it"
+        Clear-LaunchWanted $Session 'Copilot'
         return
     }
     New-Finding $Session.Account 'Copilot' 'WontStart' "unified app $($copilot.Version) is installed but $CopilotExe did not start or did not stay up" $copilot.Package -Family $copilot.Family -Sid $Session.Sid
@@ -1116,7 +1251,19 @@ function Get-Finding {
     param($Sessions)
     # A fresh read: the read-back after a repair must not see the answers from before it.
     $script:packageCache = @{}
-    $provisioned = @(Get-AppxProvisionedPackage -Online | ForEach-Object { $_.DisplayName })
+    $script:provisionedMainCache = @{}
+    # DISM can refuse a session for a moment (DismInitialize 0xc0040009, once in two weeks
+    # on a busy host), which aborted the whole run: ask again before giving up.
+    $provisioned = $null
+    for ($try = 1; $null -eq $provisioned; $try++) {
+        try {
+            $provisioned = @(Get-AppxProvisionedPackage -Online -ErrorAction Stop | ForEach-Object { $_.DisplayName })
+        } catch {
+            if ($try -ge 3 -or $_.Exception.Message -notmatch 'DismInitialize') { throw }
+            Write-Warn "Get-AppxProvisionedPackage: $($_.Exception.Message) - again in 15 seconds"
+            Start-Sleep -Seconds 15
+        }
+    }
     # Read afresh each time: the read-back after a repair must see what the repair did.
     if (@($Apps | Where-Object { $_.App -eq 'Copilot' }).Count -gt 0) { Get-UnifiedCopilot -Refresh | Out-Null }
     Write-Step 'Host'
@@ -1139,54 +1286,27 @@ function Get-Finding {
 # -- Repair --------------------------------------------------------------------------
 function Add-ProvisionFromDisk {
     <#
-        Provision an app that has no installer (Snipping Tool, Photos) again from the build that
-        is already on this host: a user still has it registered, so its Microsoft-signed
-        files sit in WindowsApps - which only TrustedInstaller can write to. A
-        Deprovisioned marker (how a removal is remembered) is backed up to .reg and
-        removed first, or Windows would keep it from new profiles. The bundle is tried
-        before the main package, newest build first, each with
-        Add-AppxProvisionedPackage -FolderPath; the provisioned list is read back.
-        Returns one line for the report.
+        Provision an app that has no installer (Snipping Tool, Photos) again from
+        Microsoft-signed package files in <WorkingDir>\Packages\<package name> - the
+        .msixbundle / .appx, its frameworks and the license, as winget download lays them
+        out - through Repair-AppxPackageStore.ps1 -Provision -StoreFolder, which checks
+        each file's signature and removes a Deprovisioned marker only then. Never from the
+        installed folder in WindowsApps: Add-AppxProvisionedPackage -FolderPath refuses
+        that ("No applicable main package was found for this platform"). Without the
+        files it only says where they go. Returns one line for the report.
     #>
     param($Entry)
     $name   = $Entry.Packages[0]
-    $family = '{0}_{1}' -f $name, $PublisherId
-    $marker = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Deprovisioned\$family"
-    $notes  = [System.Collections.Generic.List[string]]::new()
-    if (Test-Path $marker) {
-        $backupDir = Join-Path $WorkingDir 'Repair'
-        New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
-        $backup = Join-Path $backupDir ('Deprovisioned_{0}_{1:yyyyMMdd_HHmmss}.reg' -f $family, (Get-Date))
-        & reg.exe export ($marker -replace '^HKLM:\\', 'HKLM\') $backup /y | Out-Null
-        if ($LASTEXITCODE -ne 0) { return "$($Entry.App): Deprovisioned marker not backed up - not provisioned" }
-        Remove-Item -Path $marker -Recurse -Force
-        Write-Ok "Deprovisioned marker for $family removed (backup $backup)"
-        $notes.Add("Deprovisioned marker removed, backup $backup")
+    $folder = Join-Path $WorkingDir 'Packages'
+    $files  = @(Get-ChildItem -LiteralPath (Join-Path $folder $name) -File -Recurse -Include '*.msixbundle', '*.appxbundle', '*.msix', '*.appx' -ErrorAction SilentlyContinue)
+    if ($files.Count -eq 0) {
+        return "$($Entry.App): not provisioned - no package files in $folder\$name; copy the Microsoft-signed package, its frameworks and license there and the next run provisions it"
     }
-    $candidates = @(
-        @(Get-AppxPackage -AllUsers -Name $name -PackageTypeFilter Bundle -ErrorAction SilentlyContinue) +
-        @(Get-AppxPackage -AllUsers -Name $name -PackageTypeFilter Main -ErrorAction SilentlyContinue) |
-        Where-Object { $_.InstallLocation -and (Test-Path -LiteralPath (Join-Path $_.InstallLocation 'AppxSignature.p7x')) } |
-        Sort-Object { [version] $_.Version } -Descending
-    )
-    if ($candidates.Count -eq 0) {
-        return "$($Entry.App): not provisioned - no signed build of $name in WindowsApps to provision from (no user has it); install it from the Store, then the next run provisions it"
-    }
-    foreach ($pkg in $candidates) {
-        try {
-            Add-AppxProvisionedPackage -Online -FolderPath $pkg.InstallLocation -SkipLicense -ErrorAction Stop | Out-Null
-        } catch {
-            Write-Warn "$($pkg.PackageFullName): $($_.Exception.Message)"
-            $notes.Add("$($pkg.PackageFullName): $($_.Exception.Message)")
-            continue
-        }
-        if (@(Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -eq $name }).Count -gt 0) {
-            Write-Ok "$($Entry.App) provisioned for all users from $($pkg.InstallLocation)"
-            return ('{0}: provisioned for all users from the build on the host ({1}){2}' -f $Entry.App, $pkg.PackageFullName, $(if ($notes.Count) { ' - ' + ($notes -join '; ') } else { '' }))
-        }
-        $notes.Add("$($pkg.PackageFullName): accepted, but not in the provisioned list afterwards")
-    }
-    return ('{0}: not provisioned - {1}' -f $Entry.App, ($notes -join '; '))
+    $repairDir = Join-Path $WorkingDir 'Repair'
+    $code = Invoke-Helper 'Repair-AppxPackageStore.ps1' ([ordered]@{ Name = @($name); Provision = $true; StoreFolder = $folder; Days = 1; WorkingDir = $repairDir; LogPath = $repairDir; Confirm = $false })
+    $now  = @(Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -eq $name } | ForEach-Object { [string] $_.Version })
+    if ($now.Count -gt 0) { return "$($Entry.App): provisioned for all users from $folder\$name ($($now -join ', '))" }
+    return "$($Entry.App): not provisioned - Repair-AppxPackageStore -StoreFolder exited with $code"
 }
 
 function Invoke-Repair {
@@ -1201,12 +1321,14 @@ function Invoke-Repair {
     # A problem of one customer is fixed in their session only. The host is repaired for
     # an app when it is not just that one user: the host itself, our own account (the
     # test for everyone on the host), or the same app at two or more customers. The host
-    # repair provisions and starts nothing in anyone's session.
+    # repair provisions and starts nothing in anyone's session. A user on an older build
+    # (OldBuild) is not the host's fault: the host already provisions the newer one.
+    $hostFound       = @($Found | Where-Object { $_.Problem -ne 'OldBuild' })
     $customersPerApp = @{}
-    foreach ($group in @($Found | Where-Object { $_.Customer } | Group-Object App)) {
+    foreach ($group in @($hostFound | Where-Object { $_.Customer } | Group-Object App)) {
         $customersPerApp[$group.Name] = @($group.Group | ForEach-Object { $_.Account } | Sort-Object -Unique).Count
     }
-    $hostApps = @($Found | Where-Object { -not $_.Customer -or $customersPerApp[$_.App] -ge 2 } | ForEach-Object { $_.App } | Sort-Object -Unique)
+    $hostApps = @($hostFound | Where-Object { -not $_.Customer -or $customersPerApp[$_.App] -ge 2 } | ForEach-Object { $_.App } | Sort-Object -Unique)
     if ($hostApps.Count -gt 0) {
         $last = $null
         if ($State.LastRepair) { $last = [datetime]::Parse($State.LastRepair, $null, [Globalization.DateTimeStyles]::RoundtripKind) }
@@ -1232,11 +1354,11 @@ function Invoke-Repair {
                 $code = Invoke-Helper 'Repair-AppxPackageStore.ps1' ([ordered]@{ Name = @('copilot'); Provision = $true; Days = 1; WorkingDir = $repairDir; LogPath = $repairDir; Confirm = $false })
                 $actions.Add("Repair-AppxPackageStore -Name copilot -Provision: exit code $code")
             }
-            # No installer: provisioned again from the build on the host, after the store
-            # repair above has cleared what was damaged.
+            # No installer: provisioned again from the package files in <WorkingDir>\Packages,
+            # after the store repair above has cleared what was damaged.
             foreach ($entry in @($Apps | Where-Object { $_.FromDisk })) {
                 if (@($Found | Where-Object { $_.App -eq $entry.App -and $_.Problem -eq 'NotProvisioned' }).Count -eq 0) { continue }
-                Write-Step "$($entry.App): provisioning it again from the build on the host"
+                Write-Step "$($entry.App): provisioning it again from the package files in $(Join-Path $WorkingDir 'Packages')"
                 $actions.Add((Add-ProvisionFromDisk -Entry $entry))
             }
             $State.LastRepair = (Get-Date).ToString('o')
@@ -1266,7 +1388,10 @@ function Invoke-Repair {
 
     $sessions = @(Get-UserSession)
     $done     = @{}
-    foreach ($finding in @($Found | Where-Object { $_.Sid })) {
+    # An older build first: while someone holds it, every other user's registration of
+    # the app fails, so re-registering them before it is gone is wasted.
+    $userFound = @(@($Found | Where-Object { $_.Sid -and $_.Problem -eq 'OldBuild' }) + @($Found | Where-Object { $_.Sid -and $_.Problem -ne 'OldBuild' }))
+    foreach ($finding in $userFound) {
         $who   = $finding.Account
         $key   = '{0}|{1}' -f $finding.Sid, $finding.App
         $entry = @($Apps | Where-Object { $_.App -eq $finding.App }) | Select-Object -First 1
@@ -1281,7 +1406,17 @@ function Invoke-Repair {
             $actions.Add("$who $($finding.App): not repaired in their session (-NoUserRepair)")
             continue
         }
-        if ($finding.Customer) {
+        if ($finding.Problem -eq 'OldBuild') {
+            # Never under a running app, ours included: registering the new build would
+            # close it. Not fixed, but nothing failed either - a later run moves them on.
+            $running = @($entry.Exe | ForEach-Object { Get-SessionProcess $session ([IO.Path]::GetFileNameWithoutExtension($_)) })
+            if ($running.Count -gt 0) {
+                Write-Skip "$($finding.App) for ${who}: open on the older build - updated at a run where it is closed"
+                $actions.Add("$who $($finding.App): open on the older build - updated at a run where it is closed")
+                $done[$key] = $false
+                continue
+            }
+        } elseif ($finding.Customer) {
             $running = @($entry.Exe | ForEach-Object { Get-SessionProcess $session ([IO.Path]::GetFileNameWithoutExtension($_)) })
             if ($running.Count -gt 0) {
                 # It is open for them now, so whatever failed earlier has passed - and
@@ -1292,13 +1427,28 @@ function Invoke-Repair {
                 continue
             }
         }
+        # A failed registration that left them on a good build: Windows tried to move them
+        # (often because someone else held an older build) and they kept the one they had,
+        # registered and Ok. Registering it again changes nothing - it re-registered four
+        # users on LEM-AVD-4 every run while one user's old Photos was the cause.
+        if ($finding.Problem -eq 'RegisterFailed' -and $finding.App -ne 'Copilot' -and (Test-UserCurrent -User $session.User -Entry $entry)) {
+            $finding.Fixed = $true
+            $done[$key]    = $true
+            Write-Ok "$($finding.App) for ${who}: registered and Ok now, at the build this host provisions - nothing to do"
+            $actions.Add("$who $($finding.App): registered and Ok now - nothing to do")
+            continue
+        }
         # Customers and our own account alike: once per -RepairCooldownHours per user and
         # app. An app that will not start in our own account was reset every run, and the
         # failed start of each run (TWinUI 5961, a crash) triggered the next run 30 seconds
-        # later - a reset every few minutes for as long as the app stayed broken.
-        $lastFix = $State.UserRepairs[$key]
+        # later - a reset every few minutes for as long as the app stayed broken. An
+        # update off an older build has a cooldown of its own: a re-registration by family
+        # earlier (which leaves them on the old build) must not hold it back for hours.
+        $coolKey = if ($finding.Problem -eq 'OldBuild') { "$key|OldBuild" } else { $key }
+        $lastFix = $State.UserRepairs[$coolKey]
         if ($lastFix -and ([datetime]::Parse($lastFix, $null, [Globalization.DateTimeStyles]::RoundtripKind)).AddHours($RepairCooldownHours) -gt (Get-Date)) {
             $what = if ($finding.Customer) { 're-registered' } else { 'repaired' }
+            Write-Skip "$($finding.App) for ${who}: already $what at $(([datetime] $lastFix).ToString('HH:mm')) - not again within $RepairCooldownHours h"
             $actions.Add("$who $($finding.App): already $what at $(([datetime] $lastFix).ToString('HH:mm')) - not again within $RepairCooldownHours h")
             continue
         }
@@ -1329,22 +1479,40 @@ function Invoke-Repair {
             }
         } else {
             $family = '{0}_{1}' -f $finding.Package, $PublisherId
-            if ($finding.Problem -eq 'WontStart' -and -not $finding.Customer) {
+            if ($finding.Problem -eq 'OldBuild') {
+                # Onto the provisioned build from its own manifest, in their session - as
+                # Update-AccountApp does for our own account. Their old build goes with it.
+                $main = Get-ProvisionedMainPackage $finding.Package
+                if (-not $main) {
+                    $actions.Add("$who $($finding.App): the provisioned build is not on disk - the host repair provisions it")
+                    continue
+                }
+                $verb    = 'updated'
+                $command = "Add-AppxPackage -DisableDevelopmentMode -Register '$($main.Manifest)'"
+            } elseif ($finding.Problem -eq 'WontStart' -and -not $finding.Customer) {
                 $verb    = 'reset'
                 $command = "Get-AppxPackage -Name '$($finding.Package)' | Reset-AppxPackage"
             } else {
                 $verb    = 're-registered'
                 $command = "Add-AppxPackage -RegisterByFamilyName -MainPackage '$family'"
+                # By family Windows takes the newest build it lists, and fails with
+                # 0x80070490 when that is a Store build whose bundle is gone: then the
+                # provisioned main package, from its own manifest.
+                $fallback = Get-ProvisionedMainManifest $finding.Package
+                if ($fallback) { $command += "; if (-not (Get-AppxPackage -Name '$($finding.Package)')) { Add-AppxPackage -DisableDevelopmentMode -Register '$fallback' }" }
             }
         }
         Write-Step "$($finding.App) for $($session.User): $verb in their session"
         if ($command) { Invoke-PowerShellAsUser -Session $session -Command $command | Out-Null }
         # Also for our own account: Get-OpenFailure leaves out what this repair itself logs.
         $State.UserRepairs[$key] = (Get-Date).ToString('o')
+        if ($coolKey -ne $key) { $State.UserRepairs[$coolKey] = $State.UserRepairs[$key] }
 
         # The headless console does not pass the exit code on: the package itself says
         # whether it worked. A reset or restart is judged by the launch test in the read-back.
-        $ok = ($verb -in 'reset', 'restarted') -or (Test-UserPackage -User $session.User -Packages $packages)
+        $ok = if ($verb -in 'reset', 'restarted') { $true }
+              elseif ($verb -eq 'updated') { Test-UserCurrent -User $session.User -Entry $entry }
+              else { Test-UserPackage -User $session.User -Packages $packages }
         $finding.Fixed = $ok
         $done[$key]    = $ok
         if ($ok) { Write-Ok "$($finding.App) $verb for $who" } else { Write-Warn "$($finding.App) for $who - still not registered and Ok after $verb" }
@@ -1436,7 +1604,7 @@ function Get-UserStatus {
             $running = @($entry.Exe | ForEach-Object { Get-SessionProcess $session ([IO.Path]::GetFileNameWithoutExtension($_)) }).Count -gt 0
             $parts = @()
             if ($pkg) {
-                $parts += [string] $pkg.Version
+                $parts += [string] (Get-PropertyValue $pkg 'Version')
                 $status   = [string] (Get-PropertyValue $pkg 'Status')
                 $location = Get-PropertyValue $pkg 'InstallLocation'
                 if ($status -and $status -ne 'Ok') { $parts += "status $status" }
@@ -1836,6 +2004,12 @@ try {
     Write-Step ('Apps users could not open since {0:yyyy-MM-dd HH:mm}' -f $since)
     $openFailures = @(Get-OpenFailure -Since $since -Until $until -Sessions $sessions -OwnRepairs $state.UserRepairs)
     if ($openFailures.Count -eq 0) { Write-Ok 'None' }
+    # Our own account tried to open it: the launch test opens it for them once it works -
+    # by the same rule as for a customer: a recent attempt of their own, not the autostart.
+    foreach ($f in @($openFailures | Where-Object { $_.Problem -eq 'WontOpen' -and $_.Sid -and -not $_.Customer })) {
+        $session = @($sessions | Where-Object { $_.Sid -eq $f.Sid }) | Select-Object -First 1
+        if ($session -and -not (Test-UserAttempt -Finding $f -Session $session)) { Set-LaunchWanted $f.Sid $f.App }
+    }
 
     $crashes = @()
     if ($CrashThreshold -gt 0) {
@@ -1934,7 +2108,7 @@ try {
         # A repair skipped for the cooldown - of the host, or of an app for one user, our
         # own account included - did nothing: not a reason to report the same problem
         # again every run.
-        $didSomething = @($actions | Where-Object { $_ -notlike 'Host repair skipped*' -and $_ -notlike '* - not again within * h' }).Count -gt 0
+        $didSomething = @($actions | Where-Object { $_ -notlike 'Host repair skipped*' -and $_ -notlike '* - not again within * h' -and $_ -notlike '* - updated at a run where it is closed' }).Count -gt 0
         if ($signature -ne $state.Signature -or -not $lastSent -or $lastSent.AddHours($RenotifyHours) -lt (Get-Date) -or $didSomething) {
             $kind   = if ($repair) { 'repair-failed' } else { 'failing' }
             $summary = '{0}: {1} problem(s) {2} - {3}' -f $env:COMPUTERNAME, $after.Count, $(if ($repair) { 'left after repair' } else { 'found' }), ((@($after | ForEach-Object { "$($_.Account): $($_.App) $($_.Problem)" })) -join ', ')

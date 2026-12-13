@@ -13,12 +13,16 @@ Scripts de diagnostic, de supervision et de préparation pour l'infrastructure R
 | Script | Description |
 |--------|-------------|
 | [`Test-RDSDiagnostics.ps1`](Test-RDSDiagnostics.ps1) ([docs](#test-rdsdiagnosticsps1)) | Contrôle d'état ponctuel — services, configuration, certificats, compte utilisateur, journaux d'événements |
+| [`New-OutlookBaselineGPO.ps1`](New-OutlookBaselineGPO.ps1) ([docs](#new-outlookbaselinegpops1)) | Crée ou met à jour une GPO utilisateur avec une base de bonnes pratiques pour Outlook classique sur les hôtes de session : boîtes partagées en ligne, AutoDiscover directement vers Microsoft 365, pas de migration vers le nouvel Outlook ; d'abord `-WhatIf` |
+| [`Test-OutlookSharedMailboxes.ps1`](Test-OutlookSharedMailboxes.ps1) ([docs](#test-outlooksharedmailboxesps1)) | Pourquoi les boîtes partagées ne se mettent plus à jour dans Outlook classique — par utilisateur connecté : stratégie du mode mis en cache, remplacements AutoDiscover, âge et espace libre de l'OST, build Office, événements FSLogix/Outlook (lecture seule) |
 | [`Watch-RDSLive.ps1`](Watch-RDSLive.ps1) ([docs](#watch-rdsliveps1)) | Surveillance en temps réel des événements de session et de licences |
 | [`Get-FSlogix-errors.ps1`](Get-FSlogix-errors.ps1) ([docs](#get-fslogix-errorsps1)) | Diagnostic des profils FSLogix / Azure Files sur un hôte de session AVD |
 | [`Invoke-FSLogixShrink.ps1`](Invoke-FSLogixShrink.ps1) ([docs](#invoke-fslogixshrinkps1)) | Réduire les disques de profil FSLogix d'un partage (Invoke-FslShrinkDisk), ou vérifier si FSLogix les compacte lui-même à la déconnexion |
 | [`Update-SessionHostImage.ps1`](Update-SessionHostImage.ps1) ([docs](#update-sessionhostimageps1)) | Vérifier et préparer une image Windows 11 multisession ou un hôte de session AVD pour que le nouveau Teams, le nouvel Outlook et Copilot continuent de fonctionner avec FSLogix — FSLogix lui-même n'est pas modifié |
 | [`Watch-M365Apps.ps1`](Watch-M365Apps.ps1) ([docs](#watch-m365appsps1)) | Watchdog (tâche planifiée) — teste le nouveau Teams, le nouvel Outlook, Copilot, l'Outil Capture d'écran (Snipping Tool) et Photos avec notre propre compte (`itceadmin`) sur un hôte de session, répare ce qui est cassé avant qu'un client ne le subisse, et le signale à n8n |
 | [`Get-M365AppsLog.ps1`](Get-M365AppsLog.ps1) ([docs](#get-m365appslogps1)) | Collecte, en lecture seule, ce qui s'est passé avec le nouveau Teams, le nouvel Outlook, Copilot, l'Outil Capture d'écran (Snipping Tool) et Photos sur un hôte de session — par utilisateur ce qui est inscrit et lancé, les événements, et ce que le watchdog a fait et conclurait, avec ses angles morts — dans un seul zip |
+| [`Repair-M365AppsHost.ps1`](Repair-M365AppsHost.ps1) ([docs](#repair-m365appshostps1)) | Répare et teste en une fois tout ce que le watchdog continue de signaler sur un hôte de session - FSLogix ne rejoue plus les packages AppX, le magasin de packages, Teams et Outlook à la build la plus récente, puis une exécution du watchdog comme test - et dit si l'hôte doit redémarrer |
+| [`Install-M365AppsWatchdog.ps1`](Install-M365AppsWatchdog.ps1) ([docs](#install-m365appswatchdogps1)) | Installe ou met à jour le watchdog sur un ou plusieurs hôtes de session depuis ce checkout, en conservant les paramètres de chaque hôte (webhook, comptes, applications, intervalle), puis les vérifie ou les répare si souhaité |
 
 ---
 
@@ -57,6 +61,78 @@ Détermine pourquoi les utilisateurs ne peuvent pas se connecter à un serveur R
 ```
 
 Les résultats sont écrits dans la console et dans un fichier journal horodaté dans `C:\Temp\`.
+
+---
+
+### New-OutlookBaselineGPO.ps1
+
+Crée ou met à jour une GPO utilisateur (par défaut `U - Outlook Baseline`) avec une base de bonnes pratiques pour Outlook classique sur les hôtes de session RDS / AVD. La relancer ramène la GPO à la base ; les éléments de préférence existants pour les mêmes valeurs sont remplacés, pas dupliqués. Prend en charge `-WhatIf`.
+
+| Type | Paramètre | Pourquoi |
+|------|---------|-----|
+| Stratégie | Cached Mode `Enable` = 1, `SyncWindowSetting` = `-SyncMonths` | Mode mis en cache avec un OST plus petit dans FSLogix |
+| Stratégie | `CacheOthersMail` = 0, `DownloadSharedFolders` = 0, `DownloadPublicFolderFavorites` = 0 | Boîtes et dossiers partagés en ligne : mis à jour immédiatement, l'OST ne grossit pas |
+| Stratégie | `NewOutlookMigrationUserSetting` = 0 | Pas de bascule automatique vers le nouvel Outlook |
+| Préférence | Supprimer `ExcludeExplicitO365Endpoint` | Réservé à l'hybride ; fait contourner Microsoft 365 par Outlook |
+| Préférence | `ExcludeScpLookup` = 1 (pas avec `-KeepScpLookup`) | Pas d'Exchange sur site : ignorer le SCP dans AD |
+| Préférence | `ExcludeLastKnownGoodUrl` = 1 (supprimé avec `-NoLastKnownGoodFix`) | Ne pas réutiliser une URL AutoDiscover erronée en cache (panne Microsoft 12-13 nov. 2026) |
+| Préférence | `HideNewOutlookToggle` = 1 | Masquer le bouton du nouvel Outlook |
+| Préférence | Office `DisableHardwareAcceleration` = 1 (pas avec `-KeepHardwareAcceleration`) | Pas de GPU sur la plupart des hôtes de session |
+
+À la fin, il liste les autres GPO qui définissent les mêmes valeurs, pour les délier ou les nettoyer.
+
+**Paramètres**
+
+| Paramètre | Description |
+|-----------|-------------|
+| `-GpoName` | Nom de la GPO. Par défaut `U - Outlook Baseline` |
+| `-SyncMonths` | Fenêtre de synchronisation du mode mis en cache en mois (0 = tout). Par défaut 6 |
+| `-LinkTo` | DN de l'OU à laquelle lier la GPO. Sans ce paramètre, la GPO n'est pas liée |
+| `-KeepScpLookup` | Laisser la recherche SCP active (hybride, boîtes encore sur site) |
+| `-NoLastKnownGoodFix` | Supprimer `ExcludeLastKnownGoodUrl` au lieu de le définir (quelques semaines après le rétablissement) |
+| `-KeepHardwareAcceleration` | Laisser l'accélération matérielle d'Office active (hôtes avec GPU) |
+
+**Exemples**
+
+```powershell
+.\New-OutlookBaselineGPO.ps1 -WhatIf
+.\New-OutlookBaselineGPO.ps1 -LinkTo 'OU=Users,OU=Company,DC=contoso,DC=local'
+.\New-OutlookBaselineGPO.ps1 -NoLastKnownGoodFix
+```
+
+**Remarques**
+
+- Liez-la à l'OU des utilisateurs, ou à l'OU des hôtes de session avec le traitement en boucle activé.
+- Les utilisateurs doivent se déconnecter puis se reconnecter (pas seulement fermer la session à distance) pour que les préférences s'appliquent avant le démarrage d'Outlook.
+- Vérifiez les éléments de préférence dans GPMC après la première exécution : `Set-GPPrefRegistryValue` avec `-Action Delete` n'a pas encore été testé sur un domaine réel.
+
+---
+
+### Test-OutlookSharedMailboxes.ps1
+
+Cherche pourquoi les boîtes aux lettres partagées ne se mettent plus à jour dans Outlook classique sur un hôte de session RDS / AVD. Lecture seule. À lancer sur l'hôte en tant qu'administrateur pendant que les utilisateurs sont connectés : il lit la ruche de registre de chaque utilisateur connecté et ses fichiers OST.
+
+Par utilisateur : stratégie et préférence du mode Exchange mis en cache (`Enable`, `CacheOthersMail` = « Télécharger les dossiers partagés », `DownloadSharedFolders`, `SyncWindowSetting`), remplacements AutoDiscover, paramètres WAM/identité, nombre/taille/dernière écriture des OST et espace libre sur le volume de l'OST (conteneur FSLogix plein = Outlook arrête de synchroniser sans rien dire). Par hôte : build et canal Office, paramètres FSLogix ODFC, erreurs Outlook et FSLogix dans le journal. Se termine par des pistes.
+
+**Paramètres**
+
+| Paramètre | Description |
+|-----------|-------------|
+| `-Days` | Nombre de jours de journal analysés. Par défaut 7 |
+| `-OutputPath` | Chemin du CSV. Par défaut `.\OutlookSharedMailboxes_<hôte>_<horodatage>.csv` |
+
+**Exemples**
+
+```powershell
+.\Test-OutlookSharedMailboxes.ps1
+Invoke-Command -ComputerName RDS01,RDS02 -FilePath .\Test-OutlookSharedMailboxes.ps1
+```
+
+**Remarques**
+
+- Seuls les utilisateurs dont la ruche est chargée (connectés) sont vérifiés.
+- La solution habituelle à « la boîte partagée ne se met plus à jour » en mode mis en cache : ne plus mettre en cache le courrier des autres via une GPO : Configuration utilisateur › Préférences › Registre, `HKCU\Software\Policies\Microsoft\Office\16.0\Outlook\Cached Mode`, `CacheOthersMail` (DWORD) = `0`. Les boîtes partagées fonctionnent alors en ligne ; redémarrer Outlook.
+- Rien côté client ? Vérifiez FullAccess et le mappage automatique avec [`Test-MailboxPermissions.ps1`](../Exchange/readme.fr.md#test-mailboxpermissionsps1).
 
 ---
 
@@ -315,11 +391,11 @@ l'utilisateur de chaque constat et de chaque réparation.
 |-------|-----------------|
 | 0. Plantages | Chaque plantage (Application Error `1000`) et chaque blocage terminé par une fermeture (Application Hang `1002`) des applications surveillées depuis l'exécution précédente, depuis le journal Application — pour **chaque utilisateur de l'hôte**, clients compris — regroupés par application, module et code d'exception. Signalés, pas réparés : l'application d'un client n'est jamais relancée à sa place |
 | 1. Hôte | Teams, le nouvel Outlook, l'Outil Capture d'écran (`Microsoft.ScreenSketch`) et Photos (`Microsoft.Windows.Photos`, l'application par défaut des `.jpg` — aussi pour une photo jointe à un mail) sont provisionnés pour tous les utilisateurs ; Copilot est uniquement la **nouvelle application Microsoft Copilot unifiée** (`copilotapp.exe`, installée pour toute la machine par Edge Update) — l'ancienne application Microsoft 365 Copilot (`MicrosoftOfficeHub`) ne compte plus. Son `copilotapp.exe` doit être sur le disque et un raccourci du menu Démarrer pour tous les utilisateurs doit pointer vers lui ; un raccourci manquant est créé, une application manquante installée par la réparation de l'hôte (`Repair-AppxPackageStore.ps1 -Name copilot -Provision`, via Edge Update) |
-| 1a. Mise à jour | Toutes les `-UpdateHours` (par défaut 6) : les **dernières** versions de Teams et du nouvel Outlook sont provisionnées sur l'hôte — [`Repair-AppxPackageStore.ps1`](../Device/readme.fr.md#repair-appxpackagestoreps1) `-Latest -Provision` (Teams via le service de configuration de Microsoft, Outlook la build la plus récente vue sur cet hôte ou dans un profil ; uniquement plus récente, signature vérifiée, pas de `-RemoveOld`) — et Edge Update est invité à vérifier maintenant l'application Copilot unifiée. À chaque exécution : si **notre propre compte** a une build plus ancienne que celle provisionnée sur l'hôte, l'application est fermée dans notre session et réinscrite depuis la build provisionnée, de sorte que l'étape 2 lance la nouvelle build — une build qui ne fonctionne pas est trouvée par nous, pas par un client à sa prochaine connexion. **Les clients ne sont jamais mis à jour par le watchdog** : Windows leur donne la nouvelle build à leur prochaine connexion. Une nouvelle build sur l'hôte — par cette étape ou d'elle-même — est signalée une fois (`updated`, avec l'ancienne et la nouvelle version). L'Outil Capture d'écran et Photos ne sont pas mis à jour par cette étape : le Store les maintient à jour, et il n'existe ni flux ni programme d'installation pour provisionner une build plus récente |
-| 2. Comptes | Pour chaque compte surveillé connecté à cet hôte : le package est inscrit pour cet utilisateur, ses fichiers sont présents et son état est `Ok` — pour Copilot son package d'identité, si l'hôte en a un (ses fichiers sont communs à la machine). Ensuite l'application doit tourner dans cette session — sinon elle y est lancée (`shell:AppsFolder\<AUMID>`, via une tâche ponctuelle dans la session de cet utilisateur) et doit toujours tourner 15 secondes plus tard |
-| 2b. Utilisateurs | Chaque autre utilisateur connecté (clients), une fois connecté depuis 10 minutes : la même vérification d'inscription, **sans rien lancer**. Plus chaque tentative depuis l'exécution précédente, par n'importe quel utilisateur, d'ouvrir l'une des applications que Windows a refusée (TWinUI `5961`), et chaque inscription échouée de leurs packages (AppXDeploymentServer `401`/`404` ; « fermez d'abord l'application » et « déjà installé » sont exclus), avec l'utilisateur concerné. Chaque constat indique la build demandée. Un échec avec `0x80070490` pour une build de Teams ou d'Outlook **plus récente que celle provisionnée sur cet hôte**, dont les fichiers ne sont pas ici, est dû à l'hôte : les utilisateurs arrivent avec une build que cet hôte n'a jamais reçue. Cela ajoute un constat d'hôte *BuildMissing*, afin que la réparation de l'hôte provisionne cette build immédiatement — sans attendre `-RepairCooldownHours`, mais une fois par build. Un échec journalisé par la réinscription du watchdog lui-même (de 10 secondes avant à 3 minutes après) n'est pas compté à nouveau |
+| 1a. Mise à jour | Toutes les `-UpdateHours` (par défaut 6) : les **dernières** versions de Teams et du nouvel Outlook sont provisionnées sur l'hôte — [`Repair-AppxPackageStore.ps1`](../Device/readme.fr.md#repair-appxpackagestoreps1) `-Latest -Provision` (Teams via le service de configuration de Microsoft, Outlook la build la plus récente vue sur cet hôte ou dans un profil ; uniquement plus récente, signature vérifiée, pas de `-RemoveOld`) — et Edge Update est invité à vérifier maintenant l'application Copilot unifiée. À chaque exécution : si **notre propre compte** a une build plus ancienne que celle provisionnée sur l'hôte, et que l'application n'est pas ouverte, elle est réinscrite dans notre session depuis le package principal provisionné - sans être lancée pour cela, et une application ouverte n'est **jamais fermée** pour une mise à jour : elle est mise à jour lors d'une exécution où elle est fermée — une build qui ne fonctionne pas est trouvée par nous, pas par un client à sa prochaine connexion. **Les clients ne sont pas mis à jour à cette étape** : Windows leur donne la nouvelle build à leur prochaine connexion (une build de Photos ou de l'Outil Capture d'écran plus ancienne que celle provisionnée sur l'hôte est l'exception, voir 2b et 3). Une nouvelle build sur l'hôte — par cette étape ou d'elle-même — est signalée une fois (`updated`, avec l'ancienne et la nouvelle version). L'Outil Capture d'écran et Photos ne sont pas mis à jour par cette étape : le Store les maintient à jour, et il n'existe ni flux ni programme d'installation pour provisionner une build plus récente |
+| 2. Comptes | Pour chaque compte surveillé connecté à cet hôte : le package est inscrit pour cet utilisateur, ses fichiers sont présents et son état est `Ok` — pour Copilot son package d'identité, si l'hôte en a un (ses fichiers sont communs à la machine). Une application qui ne tourne pas n'est **lancée que s'il a essayé de l'ouvrir lui-même** dans les 30 dernières minutes et que Windows a refusé — comme pour un client : réparée, puis ouverte pour lui (`shell:AppsFolder\<AUMID>`, via une tâche ponctuelle dans la session de cet utilisateur), toujours en cours 15 secondes plus tard, et laissée ouverte. Sinon elle a été fermée ou n'est pas utilisée et **reste fermée**, après une mise à jour ou une réparation aussi : le compte peut être la session de travail de quelqu'un |
+| 2b. Utilisateurs | Chaque autre utilisateur connecté (clients), une fois connecté depuis 10 minutes : la même vérification d'inscription, **sans rien lancer**. Plus chaque tentative depuis l'exécution précédente, par n'importe quel utilisateur, d'ouvrir l'une des applications que Windows a refusée (TWinUI `5961`), et chaque inscription échouée de leurs packages (AppXDeploymentServer `401`/`404` ; « fermez d'abord l'application » et « déjà installé » sont exclus), avec l'utilisateur concerné. Un échec écrit à la fois `401` (le `0x80073CF9` générique) et `404` (souvent la cause, par ex. `0x80070490`) : il compte une fois, sous la cause. Chaque constat indique la build demandée. Un échec avec `0x80070490` pour une build de Teams ou d'Outlook **plus récente que celle provisionnée sur cet hôte**, dont les fichiers ne sont pas ici, est dû à l'hôte : les utilisateurs arrivent avec une build que cet hôte n'a jamais reçue. Cela ajoute un constat d'hôte *BuildMissing*, afin que la réparation de l'hôte provisionne cette build immédiatement — sans attendre `-RepairCooldownHours`, mais une fois par build. Un échec journalisé par la réinscription du watchdog lui-même (de 10 secondes avant à 3 minutes après) n'est pas compté à nouveau Pour Photos et l'Outil Capture d'écran, pour chaque utilisateur, le nôtre compris : une build **plus ancienne que celle provisionnée sur l'hôte** est un constat (`OldBuild`) — tant qu'un utilisateur la garde, chaque inscription de la build provisionnée échoue pour tous les utilisateurs connectés (`0x80073CF9` avec `0x80070490`). |
 | 2c. Annonce | Un nouveau problème : [`Get-M365AppsLog.ps1`](#get-m365appslogps1) collecte les preuves pour les utilisateurs et applications concernés dans `Diag\` (un zip, conservé 14 jours) tant que c'est encore cassé, et un signalement `repairing` part vers n8n en nommant chaque utilisateur — avant que quoi que ce soit ne change. Le même problème n'est ni réannoncé ni recollecté dans le délai `-RenotifyHours` |
-| 3. Réparation | Le problème d'**un seul client est réparé dans sa session uniquement** ; l'hôte n'est pas touché. L'hôte n'est réparé pour une application que lorsque cela dépasse cet utilisateur — l'hôte lui-même, **notre propre compte** (`itceadmin` est le test pour tout l'hôte), ou la même application chez deux clients ou plus — sans rien lancer pour personne : [`Repair-AppxPackageStore.ps1`](../Device/readme.fr.md#repair-appxpackagestoreps1) `-Provision` (installeurs Microsoft, signature vérifiée), au plus une fois par `-RepairCooldownHours`. Ensuite **par utilisateur, dans sa propre session** : le package est réinscrit par nom de famille (`Add-AppxPackage -RegisterByFamilyName`) via une tâche ponctuelle qui lance une console sans fenêtre, pour que rien n'apparaisse. Pour un client seulement si l'application ne tourne pas chez lui à ce moment, au plus une fois par `-RepairCooldownHours` par utilisateur et application, et jamais de réinitialisation. Dans notre propre compte, une application qui ne démarre pas est réinitialisée (`Reset-AppxPackage`) — elle aussi au plus une fois par `-RepairCooldownHours`, sinon chaque démarrage raté déclencherait l'exécution suivante 30 secondes plus tard et une nouvelle réinitialisation. Un utilisateur qui a tenté **lui-même** d'ouvrir l'application (TWinUI `5961`) dans les 30 dernières minutes la voit **ouverte pour lui** dans sa session une fois réinscrite — elle doit démarrer et rester ouverte, sinon le problème reste ouvert. Une tentative dans les 2 premières minutes après la connexion est le démarrage automatique de l'application et ne compte pas, et rien d'autre n'est jamais lancé pour un client (`-NoUserLaunch` désactive cela). L'**Outil Capture d'écran** et **Photos** n'ont pas de programme d'installation (winget ne les propose que depuis la source `msstore`, dont le téléchargement exige un administrateur Entra) : quand l'hôte n'en provisionne pas un, il est provisionné à nouveau depuis la build signée par Microsoft déjà présente sur l'hôte — dans `WindowsApps`, parce qu'un utilisateur l'a encore inscrit — avec `Add-AppxProvisionedPackage -Online -FolderPath` (d'abord le bundle, puis le paquet principal), après qu'un marqueur `Deprovisioned` a été sauvegardé en `.reg` dans `Repair\` et supprimé ; la liste des paquets provisionnés est relue. Si plus aucun utilisateur ne l'a, il n'y a rien à provisionner : installez-le une fois depuis le Store et l'exécution suivante le provisionne |
+| 3. Réparation | Le problème d'**un seul client est réparé dans sa session uniquement** ; l'hôte n'est pas touché. L'hôte n'est réparé pour une application que lorsque cela dépasse cet utilisateur — l'hôte lui-même, **notre propre compte** (`itceadmin` est le test pour tout l'hôte), ou la même application chez deux clients ou plus — sans rien lancer pour personne : [`Repair-AppxPackageStore.ps1`](../Device/readme.fr.md#repair-appxpackagestoreps1) `-Provision` (installeurs Microsoft, signature vérifiée), au plus une fois par `-RepairCooldownHours`. Ensuite **par utilisateur, dans sa propre session** : le package est réinscrit par nom de famille (`Add-AppxPackage -RegisterByFamilyName`) via une tâche ponctuelle qui lance une console sans fenêtre, pour que rien n'apparaisse. Pour un client seulement si l'application ne tourne pas chez lui à ce moment, au plus une fois par `-RepairCooldownHours` par utilisateur et application, et jamais de réinitialisation. Dans notre propre compte, une application qui ne démarre pas est réinitialisée (`Reset-AppxPackage`) — elle aussi au plus une fois par `-RepairCooldownHours`, sinon chaque démarrage raté déclencherait l'exécution suivante 30 secondes plus tard et une nouvelle réinitialisation. Un utilisateur qui a tenté **lui-même** d'ouvrir l'application (TWinUI `5961`) dans les 30 dernières minutes la voit **ouverte pour lui** dans sa session une fois réinscrite — elle doit démarrer et rester ouverte, sinon le problème reste ouvert. Une tentative dans les 2 premières minutes après la connexion est le démarrage automatique de l'application et ne compte pas, et rien d'autre n'est jamais lancé pour un client (`-NoUserLaunch` désactive cela). L'**Outil Capture d'écran** et **Photos** n'ont pas de programme d'installation (winget ne les propose que depuis la source `msstore`, dont le téléchargement exige un administrateur Entra) : quand l'hôte n'en provisionne pas un, il est provisionné à nouveau depuis la build signée par Microsoft déjà présente sur l'hôte — dans `WindowsApps`, parce qu'un utilisateur l'a encore inscrit — avec `Add-AppxProvisionedPackage -Online -FolderPath` (d'abord le bundle, puis le paquet principal), après qu'un marqueur `Deprovisioned` a été sauvegardé en `.reg` dans `Repair\` et supprimé ; la liste des paquets provisionnés est relue. Si plus aucun utilisateur ne l'a, il n'y a rien à provisionner : installez-le une fois depuis le Store et l'exécution suivante le provisionne Un `OldBuild` est traité en premier : le package principal provisionné est inscrit depuis son propre manifeste dans sa session, uniquement quand l'application est fermée (rien n'est fermé pour cela), une fois par `-RepairCooldownHours` avec son propre délai. Une inscription échouée (`RegisterFailed`) après laquelle l'utilisateur est inscrit et Ok sur la build actuelle n'est plus réparée - rien à faire. Une réparation ignorée à cause du délai s'affiche désormais aussi à l'écran. |
 | 4. Relecture | Étapes 1, 2 et la vérification d'inscription de 2b à nouveau ; le problème d'un utilisateur compte comme réparé quand le package est ensuite inscrit et `Ok` pour lui (ou que l'application tourne chez lui) |
 | 5. Signalement | Un POST JSON vers le webhook quand quelque chose ne va pas, a été réparé, est rentré dans l'ordre de lui-même, ou a planté au moins `-CrashThreshold` fois — pas à chaque exécution saine. Un problème qui persiste est signalé à nouveau après `-RenotifyHours`. **Chaque signalement contient `users` : chaque utilisateur connecté** — les nôtres et les clients, y compris dans leurs 10 premières minutes — avec par application la build de leur package (son état s'il n'est pas `Ok`, *files gone*, *not registered*) et si elle tourne dans leur session, lu avant la réparation et à nouveau après — à partir des mêmes lectures que la vérification, donc il n'ajoute du temps que pour les utilisateurs dans leurs 10 premières minutes (`Get-AppxPackage -User` prend des secondes par appel). Le même tableau figure dans le journal à chaque exécution, afin de confronter une plainte à ce que l'hôte montrait pour cet utilisateur |
 
@@ -400,6 +476,10 @@ elle-même a échoué) ou `test` ; `crashes` accompagne chacun d'eux. `Problem` 
 Dans n8n : un nœud **Webhook** (POST, Header Auth sur `X-Watchdog-Token`), puis un
 aiguillage sur `{{$json.body.event}}` vers Teams, un e-mail ou un ticket.
 
+**Installer ou mettre à jour depuis un checkout**
+
+[`Install-M365AppsWatchdog.ps1`](#install-m365appswatchdogps1) installe ce checkout sur un hôte ou tout le pool via remoting et conserve le `config.json` et l'intervalle de chaque hôte - `-Install` lui-même écrirait une config avec uniquement les paramètres qu'il a reçus.
+
 **Installer depuis GitHub**
 
 Un hôte de session n'a pas besoin d'une copie du dépôt : téléchargez ce seul fichier et
@@ -411,8 +491,8 @@ sur l'hôte :
 
 ```powershell
 # Watch-M365Apps.ps1 à un commit fixe - mettre les deux lignes à jour ensemble
-$commit = '56a3025149d54e702d1d1eacc92f8ba807fb4240'
-$sha256 = 'CC89EE2A92874111501FB47C15E1B3611045BFA149242028F5CBF1B9E6A66FFF'
+$commit = 'b5e968877b1e8a7e62f5f42b37a34ef90e044e03'
+$sha256 = '392493E3517892448404F4D0F7172BA210E6ED2F6E64B76D20942CD6A0A317D2'
 $file   = Join-Path $env:TEMP 'Watch-M365Apps.ps1'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Invoke-WebRequest "https://raw.githubusercontent.com/sjkanon/M365-Scripts/$commit/scripts/RDS/Watch-M365Apps.ps1" -OutFile $file -UseBasicParsing
@@ -553,3 +633,123 @@ Sortie dans `-OutputPath` (sinon `%TEMP%`) : `summary.txt` (l'écran), `sessions
 - L'URL du webhook et le jeton sont masqués dans la copie de `config.json`.
 - Comparable aux parties AppX et FSLogix de MSRD-Collect de Microsoft, mais limité à ces
   trois applications et confronté à ce que fait le watchdog.
+
+### Repair-M365AppsHost.ps1
+
+Tout ce que le watchdog des applications ([`Watch-M365Apps.ps1`](#watch-m365appsps1)) continue
+de signaler sur un hôte de session, réparé et testé en une fois - et si l'hôte doit redémarrer.
+Pour un hôte où le watchdog est installé : il utilise les scripts de `C:\IT\AppWatchdog` et la
+tâche du watchdog elle-même, donc le test est exactement l'exécution qui a lieu toutes les 30 minutes.
+
+| Étape | Quoi |
+|-------|------|
+| 1. Avant | FSLogix `InstallAppxPackages`, la build provisionnée par application, par application combien d'utilisateurs connectés l'ont installée (et qui ne l'a pas), les inscriptions échouées des dernières 24 heures (une paire `401`/`404` comptée une fois), pour Copilot l'application unifiée sur l'hôte (version, `copilotapp.exe`, une entrée du menu Démarrer pour tous les utilisateurs), et si un redémarrage est dû |
+| 2. FSLogix | `InstallAppxPackages = 0` sous `HKLM\SOFTWARE\FSLogix\Profiles`, après une sauvegarde `.reg` dans `Repair\`. FSLogix ne rejoue plus à la connexion les packages enregistrés dans le profil - ce rejeu est derrière le quotidien *FSLogix could not register Microsoft.OutlookForWindows* (`0x80073CF9` / `0x80070490`), alors que Windows inscrit de toute façon la build provisionnée. Les applications du Store installées par les utilisateurs eux-mêmes ne les suivent plus ; les applications provisionnées ne sont pas concernées. À partir de la connexion suivante. Une clé de stratégie (`HKLM\SOFTWARE\Policies\FSLogix\Profiles`) qui le définit autrement est signalée, pas modifiée |
+| 2b. Store | `AutoDownload = 2` sous `HKLM\SOFTWARE\Policies\Microsoft\WindowsStore`, après une sauvegarde `.reg` : le Store ne met plus à jour Photos et l'Outil Capture d'écran par utilisateur. Il avait mis des utilisateurs sur des builds dont l'hôte ne garde pas le bundle, et les réinscrire échoue avec `0x80070490` - Photos ne s'ouvrait pas pour itceadmin sur LEM-AVD-6. `-KeepStoreUpdates` le laisse tel quel |
+| 3. Réparation | La tâche du watchdog est désactivée pendant que `Repair-AppxPackageStore.ps1` s'exécute - Teams et Outlook avec `-Latest -Provision`, Photos et l'Outil Capture d'écran sans `-Provision` (magasin nettoyé, pas de téléchargement du Store) ou, quand l'un n'est pas provisionné ou qu'une build plus récente que celle provisionnée est sur l'hôte, avec `-Provision -FromHost` (la build signée par Microsoft la plus récente de l'hôte), pour que tous finissent sur la plus récente, Copilot avec `-Name copilot -Provision` seulement quand l'application unifiée n'est pas sur l'hôte - puis réactivée, même si l'exécution échoue. Pas de `-RemoveOld` : rien n'est retiré à un utilisateur qui a encore une ancienne build ouverte |
+| 3b. Utilisateurs | Par utilisateur connecté, pour Photos et l'Outil Capture d'écran : vérifier, réparer, vérifier à nouveau. Cassé signifie non inscrit, fichiers absents, statut autre que Ok, une inscription échouée pour lui en 24 heures, ou une build du Store plus récente que celle provisionnée dont le bundle a disparu. Réparé dans sa propre session, sans fenêtre : une telle build plus récente retirée pour lui seul, puis le package principal provisionné inscrit depuis son propre manifeste (pas par famille, qui prend le bundle cassé) ; toujours cassé, chaque autre build de l'hôte, la plus récente d'abord, vérifiée à chaque fois. Notre propre compte d'abord, rien n'est lancé (l'exécution du watchdog à l'étape 4 ouvre une application pour qui a essayé de l'ouvrir) ; si la réparation n'y fonctionne pas, les clients ne sont pas touchés. Une application ouverte n'est pas touchée, pour notre propre compte non plus. `-NoUserRepair` l'ignore |
+| 3c. Builds plus anciennes | Pour Teams, Outlook, Photos et l'Outil Capture d'écran : chaque build plus ancienne que celle provisionnée par l'hôte retirée - pour les utilisateurs qui l'ont (`Remove-AppxPackage -AllUsers`, sinon par utilisateur) et comme copie provisionnée plus ancienne - puis relue. Chaque inscription d'une application faisait aussi mettre à jour par Windows les utilisateurs déconnectés restés sur une build plus ancienne, ce qui échouait pour eux avec `0x80070490` (« Failure in the Resolved state handler ») et faisait échouer toute l'inscription : le nouvel Outlook ne démarrait pas pour itceadmin sur LEM-AVD-6 tant que deux utilisateurs déconnectés étaient sur 1.2026.1001.200. Package principal comparé avec package principal - `-RemoveOld` de l'outil de réparation compare avec l'entrée provisionnée, pour l'Outil Capture d'écran le bundle (2022.x contre des packages principaux 11.x), et retirerait chaque build. Une build sur laquelle un utilisateur connecté se trouve encore est laissée pour une exécution suivante |
+| 4. Test | La tâche du watchdog est lancée et attendue (`-WaitMinutes`) : chaque utilisateur connecté est vérifié et réparé dans sa session si nécessaire, les applications de notre propre compte sont lancées. Son code de sortie et ce qu'il signale encore sont affichés ; quand notre propre compte n'est pas connecté, il indique que les applications n'ont pas été lancées |
+| 5. Après | L'instantané de l'étape 1 à nouveau, et le verdict sur le redémarrage : le magasin de packages a été modifié depuis le dernier démarrage (une sauvegarde `.reg` de `Repair-AppxPackageStore` plus récente que le démarrage), ou la maintenance Windows / Windows Update attend un redémarrage. Avec `-Restart` l'hôte redémarre après 30 secondes si c'est le cas et que personne n'est connecté |
+| 6. Rapport | L'exécution - avant, après, par utilisateur ce qui a été trouvé et fait, le résultat du watchdog, redémarrage - part vers n8n : le webhook de diagnostic à côté de celui du watchdog (son URL avec `app-watchdog` remplacé par `diag`), avec le même jeton, tous deux depuis `config.json`. n8n garde une ligne par exécution dans sa table de journal. `-NoReport` l'ignore |
+
+Seules les applications du `config.json` du watchdog sont examinées : une application laissée de côté volontairement n'est pas une erreur.
+
+**Paramètres**
+
+| Paramètre | Description |
+|-----------|-------------|
+| `-CheckOnly` | Les étapes 1 et 5 et une exécution du watchdog avec `-NoRepair` : rien n'est modifié. `-WhatIf` fait de même |
+| `-KeepAppxReplay` | Laisser `InstallAppxPackages` tel quel (étape 2 ignorée) |
+| `-KeepStoreUpdates` | Laisser les mises à jour automatiques du Store telles quelles (étape 2b ignorée) |
+| `-StoreLatest` | Étape 3 : Photos et l'Outil Capture d'écran à la build actuelle du Microsoft Store, provisionnés complets pour tous les utilisateurs (`Repair-AppxPackageStore.ps1 -Provision`, téléchargement winget depuis msstore) et inscrits pour chaque utilisateur connecté. winget demande un compte Entra Global, User ou License Administrator - à exécuter de façon interactive. Pour des utilisateurs sur une build du Store dont le bundle a disparu : chaque inscription de celle-ci fait passer tout le monde dessus par Windows et échoue avec `0x80070490` |
+| `-NoUserRepair` | Ne réparer Photos et l'Outil Capture d'écran dans aucune session (étape 3b ignorée) |
+| `-NoReport` | Ne pas envoyer le rapport à n8n (étape 6 ignorée) |
+| `-Restart` | Redémarrer l'hôte à la fin quand un redémarrage est dû et qu'aucun utilisateur n'est connecté |
+| `-WaitMinutes` | Combien de temps attendre une exécution du watchdog en cours et l'exécution de test (par défaut : `20`) |
+| `-WorkingDir` | Le dossier du watchdog (par défaut : `C:\IT\AppWatchdog`) |
+
+**Exemples**
+
+```powershell
+# Qu'est-ce qui serait réparé, et un redémarrage est-il dû ? Ne modifie rien.
+.\Repair-M365AppsHost.ps1 -CheckOnly
+
+# Tout réparer et tester, sans demander
+.\Repair-M365AppsHost.ps1 -Confirm:$false
+
+# Sur un hôte en mode drainage : la même chose, et redémarrer si c'est dû
+.\Repair-M365AppsHost.ps1 -Restart -Confirm:$false
+```
+
+**Remarques**
+- Code de sortie `0` sain et pas de redémarrage dû, `1` quelque chose est encore cassé ou l'exécution a échoué, `2` sain mais un redémarrage est dû et n'a pas été fait.
+- Exécutez-le sur chaque hôte du pool, et définissez aussi `InstallAppxPackages = 0` dans la stratégie GPO / Intune : un seul hôte qui rejoue encore continue de produire les anciennes erreurs pour qui s'y connecte.
+- `Failed24h` remonte 24 heures, il ne baisse donc qu'au fil des connexions sans échec - comparez-le le lendemain.
+- Le journal est `C:\IT\AppWatchdog\Logs\Repair-M365AppsHost_<date>_<heure>.log` ; les lignes de l'exécution du watchdog elle-même sont dans son journal quotidien.
+
+### Install-M365AppsWatchdog.ps1
+
+Installe ou met à jour le watchdog des applications sur un ou plusieurs hôtes de session depuis ce
+checkout, **en conservant les paramètres de chaque hôte**, et vérifie ou répare éventuellement les
+hôtes juste après. `Watch-M365Apps.ps1 -Install` ne lit pas le `config.json` existant - relancé sans
+`-WebhookUrl`, il écrit une config sans webhook - donc ce script le lit d'abord, sur l'hôte, et
+transmet chaque paramètre.
+
+| Étape | Quoi |
+|-------|------|
+| 1. Verrouillage | `-WorkingDir` (`C:\IT\AppWatchdog`) réservé à System et aux Administrateurs avant que quoi que ce soit n'y soit copié |
+| 2. Copie | [`Watch-M365Apps.ps1`](#watch-m365appsps1), [`Repair-AppxPackageStore.ps1`](../Device/readme.fr.md#repair-appxpackagestoreps1), [`Get-M365AppsLog.ps1`](#get-m365appslogps1) et [`Repair-M365AppsHost.ps1`](#repair-m365appshostps1) depuis ce checkout - via PowerShell remoting avec `-ComputerName` - et vérifiés sur l'hôte par SHA-256 par rapport au checkout |
+| 3. Installation | `Watch-M365Apps.ps1 -Install` depuis la copie installée, avec tout ce que contient le `config.json` de l'hôte et l'intervalle de sa tâche existante ; un paramètre donné ici l'emporte. Le jeton est lu sur l'hôte et ne le quitte jamais. L'état du watchdog (ce qu'il a signalé, ses délais de carence) est conservé |
+| 4. Vérification | La tâche existe, est activée et exécute la copie installée |
+| 5. Ensuite | `-Then Check` : `Repair-M365AppsHost.ps1 -CheckOnly`. `-Then Repair` : la réparation et le test complets, avec `-Restart` s'il est donné. Un hôte après l'autre, pour qu'un redémarrage n'arrête jamais tout le pool à la fois |
+
+Se termine par un tableau sur tous les hôtes : installé, paramètres conservés ou remplacés, webhook, intervalle, et le résultat de `-Then`.
+
+**Sur un hôte sans checkout**
+
+Collez ceci dans un PowerShell élevé sur l'hôte de session, ou exécutez-le depuis le RMM en tant que System. Il télécharge ce seul script à un commit épinglé et vérifie son SHA-256 ; le script récupère ensuite les quatre autres depuis GitHub au commit épinglé en lui, chacun vérifié par SHA-256, les installe en conservant les paramètres de l'hôte, puis répare et teste l'hôte. `-Then Check` au lieu de `-Then Repair` ne fait que regarder ; ajoutez `-Restart` sur un hôte en mode drainage. Un nouvel hôte a aussi besoin de `-WebhookUrl` et `-WebhookToken`. `-App` avec les cinq fait surveiller Teams, Outlook, Copilot, l'Outil Capture d'écran et Photos par chaque hôte - aussi un hôte dont le `config.json` a été écrit avant l'ajout d'une application, ou sans.
+
+```powershell
+# Install-M365AppsWatchdog.ps1 at a fixed commit - move both lines together
+$commit = '21ca03e999f4f19874dd87755df6b154545064d5'
+$sha256 = '8F97B17BBACDA5DD1BF5CA460945B2231A6E399D50061C22285EAFC0CAE762BC'
+$file   = Join-Path $env:TEMP 'Install-M365AppsWatchdog.ps1'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+Invoke-WebRequest "https://raw.githubusercontent.com/sjkanon/M365-Scripts/$commit/scripts/RDS/Install-M365AppsWatchdog.ps1" -OutFile $file -UseBasicParsing
+if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $sha256) { Remove-Item $file; throw 'SHA-256 does not match - not run' }
+Set-ExecutionPolicy -Scope Process Bypass -Force
+& $file -App Teams,Outlook,Copilot,SnippingTool,Photos -Then Repair -FetchPackages -Confirm:$false
+```
+
+**Paramètres**
+
+| Paramètre | Description |
+|-----------|-------------|
+| `-ComputerName` | Hôtes de session, p. ex. `lem-avd-4,lem-avd-5,lem-avd-6`, via WinRM (par défaut : cette machine) |
+| `-Credential` | Identifiants pour les sessions de remoting |
+| `-WebhookUrl` / `-WebhookToken` | Webhook n8n et jeton - nécessaires sur un hôte sans `config.json`, sinon ils remplacent ce qui s'y trouve |
+| `-Account` / `-App` | Remplacer les comptes / applications du `config.json` |
+| `-IntervalMinutes` | Fréquence d'exécution de la tâche (par défaut : l'intervalle de la tâche existante, sinon `30`) |
+| `-Then` | `None` (par défaut), `Check` ou `Repair` |
+| `-Restart` | Avec `-Then Repair` : redémarrer un hôte quand un redémarrage est dû et que personne n'est connecté |
+| `-StoreLatest` | Avec `-Then Repair` : `Repair-M365AppsHost.ps1 -StoreLatest` sur chaque hôte. Uniquement sur l'hôte lui-même (le bloc à coller) : via `-ComputerName`, personne ne peut répondre à la connexion Entra |
+| `-WorkingDir` | Le dossier du watchdog sur les hôtes (par défaut : `C:\IT\AppWatchdog`) |
+
+**Exemples**
+
+```powershell
+# Mettre à jour tout le pool, en conservant le webhook et les paramètres de chaque hôte, et vérifier
+.\Install-M365AppsWatchdog.ps1 -ComputerName lem-avd-4,lem-avd-5,lem-avd-6 -Then Check -Confirm:$false
+
+# Un nouvel hôte
+.\Install-M365AppsWatchdog.ps1 -ComputerName lem-avd-7 -WebhookUrl 'https://n8n.example.com/webhook/m365-apps' -WebhookToken '<token>' -Confirm:$false
+
+# Mettre à jour et réparer le pool en mode drainage, en redémarrant chaque hôte si c'est dû
+.\Install-M365AppsWatchdog.ps1 -ComputerName lem-avd-4,lem-avd-5,lem-avd-6 -Then Repair -Restart -Confirm:$false
+```
+
+**Remarques**
+- Code de sortie `0` installé partout (et `-Then` sain), `1` un hôte a échoué, `2` installé et sain mais un hôte doit redémarrer.
+- Depuis un checkout, il installe ce qui s'y trouve : faites d'abord un pull. Seul (sans checkout à côté), il installe les quatre scripts au commit épinglé en lui - déplacez cet épinglage, et celui du bloc ci-dessus, quand ils changent.
+- `-Install` réenregistre la tâche, sa première exécution a donc lieu 2 minutes plus tard.

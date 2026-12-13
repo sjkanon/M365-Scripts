@@ -1,4 +1,4 @@
-﻿[English](readme.md) · **Nederlands** · [Français](readme.fr.md)
+[English](readme.md) · **Nederlands** · [Français](readme.fr.md)
 
 # M365-Scripts
 
@@ -38,7 +38,7 @@ Elke workload heeft een eigen map onder [`scripts/`](scripts/readme.nl.md), en e
 
 | Map | Omschrijving |
 |--------|-------------|
-| [`ActiveDirectory/`](scripts/ActiveDirectory/readme.nl.md) | Monitoring van on-prem AD DS (bewaking van accountvergrendelingen) — richt zich rechtstreeks op een DC/fileserver, niet op Entra ID |
+| [`ActiveDirectory/`](scripts/ActiveDirectory/readme.nl.md) | Monitoring van on-prem AD DS (bewaking van accountvergrendelingen, GPO-inventaris) — richt zich rechtstreeks op een DC/fileserver, niet op Entra ID |
 | [`Azure/`](scripts/Azure/readme.nl.md) | Beheer van Azure IaaS-VM's (conversie van de schijfcontroller) — richt zich rechtstreeks op Azure via `Az`, niet op de M365-tenant |
 | [`Entra/`](scripts/Entra/readme.nl.md) | Gebruikerslevenscyclus, managers toewijzen, licentierapportage, Conditional Access-baseline, tijdelijke CA-vensters, TAP-codes, audit van M365-groepen (Microsoft Graph) |
 | [`Exchange/`](scripts/Exchange/readme.nl.md) | Agendamigratie/-rechten, distributiegroepen, audits van mailboxen/agenda's/DKIM/doorsturen |
@@ -46,7 +46,7 @@ Elke workload heeft een eigen map onder [`scripts/`](scripts/readme.nl.md), en e
 | [`Intune/`](scripts/Intune/readme.nl.md) | Autopilot-inschrijving, updater voor het iOS-compliancebeleid, uitrol van bedrijfsachtergrond/-vergrendelscherm |
 | [`SharePoint/`](scripts/SharePoint/readme.nl.md) | Contentbewerkingen in SharePoint Online / OneDrive — prullenbak terugzetten per site of tenantbreed (PnP PowerShell, automatische app-registratie), en waar een bestand gebleven is: hernoemd, verplaatst of verwijderd (auditlog) |
 | [`Reporting/`](scripts/Reporting/readme.nl.md) | Rapport laatste aanmelding van computers, SharePoint-opslagrapport, maandelijks licentierapport |
-| [`Device/`](scripts/Device/readme.nl.md) | Onderhoud van Windows-endpoints — activatie, opschonen, tijdelijke bestanden, tijdsynchronisatie, audio, OpenVPN-diagnose, tijdelijke schijf + pagefile op Azure/AVD, printerdrivers + printers vanuit een JSON-bestand |
+| [`Device/`](scripts/Device/readme.nl.md) | Onderhoud van Windows-endpoints — activatie, opschonen, tijdelijke bestanden, tijdsynchronisatie, audio, OpenVPN-diagnose, tijdelijke schijf + pagefile op Azure/AVD, printerdrivers + printers vanuit een JSON-bestand, en hun export naar een zip |
 | [`Linux/`](scripts/Linux/readme.nl.md) | Linux-servers (Debian/Ubuntu, 3CX Phone System) — schijfopschoning in bash: pakketten, journal, logs, temp, gebruikerscaches, Docker, 3CX-logs en -back-ups |
 | [`Network/`](scripts/Network/readme.nl.md) | Controle van TCP-poorten, diagnose van authenticatie/netwerk, stresstest van bestands-I/O |
 | [`RDS/`](scripts/RDS/readme.nl.md) | Diagnose van aanmeldingen op RDP / RD Web Access, live monitoring van sessies, diagnose en verkleining van FSLogix-profielschijven, sessiehost-image klaarmaken (Teams, Outlook, Copilot) |
@@ -194,7 +194,9 @@ De launcher ([`menu.ps1`](menu.ps1)) dekt alle tools in deze repo. Druk op een t
 | `J` | Device | [Update-SessionHostImage](scripts/RDS/Update-SessionHostImage.ps1) — een multi-session-image / AVD-hosts klaarmaken voor Teams, Outlook en Copilot met FSLogix |
 | `Y` | Device | [Watch-M365Apps](scripts/RDS/Watch-M365Apps.ps1) — watchdog: Teams, Outlook, Copilot, Knipprogramma en Foto's testen met de IT-accounts, herstellen, melden aan n8n |
 | `Q` | Device | [Get-M365AppsLog](scripts/RDS/Get-M365AppsLog.ps1) — verzamel wat er per gebruiker met Teams, Outlook, Copilot, Knipprogramma en Foto's gebeurde, en wat de watchdog deed |
-| `N` | Device | [Install-Printer](scripts/Device/Printer/Install-Printer.ps1) — printerdrivers (van GitHub) en printers installeren vanuit een JSON-bestand |
+| `+` | Device | [Repair-M365AppsHost](scripts/RDS/Repair-M365AppsHost.ps1) — Teams, Outlook en Foto's op deze sessiehost in één keer herstellen en testen, en zeggen of hij een herstart nodig heeft |
+| `=` | Device | [Install-M365AppsWatchdog](scripts/RDS/Install-M365AppsWatchdog.ps1) — de watchdog op sessiehosts installeren of bijwerken vanuit deze checkout, met behoud van hun instellingen |
+| `N` | Device | Printers — [Install-Printer](scripts/Device/Printer/Install-Printer.ps1) (drivers van GitHub + printers vanuit een JSON-bestand) of [Export-Printer](scripts/Device/Printer/Export-Printer.ps1) (printers, instellingen en drivers van deze machine naar een zip) of [New-PrinterGroup](scripts/Device/Printer/New-PrinterGroup.ps1) (één AD- of Entra ID-groep per printer) |
 | `9` / `F9` | Startup | [Install-Modules](scripts/Startup/Install-Modules.ps1) |
 | `U` | Startup | [Update-Modules](scripts/Startup/Update-Modules.ps1) — de vereiste modules controleren/bijwerken, desgewenst ook alle andere geïnstalleerde modules |
 | `Z` | Startup | [Test-RequiredModules](scripts/Startup/Test-RequiredModules.ps1) — modules die scripts laden maar die niet in `RequiredModules.psd1` staan |
@@ -366,6 +368,10 @@ Contentbewerkingen op SharePoint Online-sites en OneDrive via PnP PowerShell.
 
 **[Set-SharePointFolderAccess.ps1](scripts/SharePoint/Set-SharePointFolderAccess.ps1)** — "mensen mogen alleen bij hun eigen submap": één JSON-config noemt de owners, de submappen van een map en wie in elke submap hoort. Het maakt per submap een Entra-beveiligingsgroep plus een Owners-groep (Volledig beheer overal; de owners zijn eigenaar van elke groep, zodat de teamleads het lidmaatschap zelf beheren in Mijn groepen), maakt ontbrekende mappen en eventueel persoonlijke mappen per persoon aan, geeft elke groep lezen/schrijven op zijn submap en Lezen op de bovenliggende map, sluit al het andere in de bovenliggende map af voor de owners, en verwijdert iedereen anders - Leden, Bezoekers, oude toekenningen, deellinks. Rapporteert standaard, wijzigt met `-Apply`, leest het resultaat terug en schrijft een CSV.
 
+#### OneDrive-snelkoppeling naar een map
+
+**[Add-OneDriveShortcut.ps1](scripts/SharePoint/Add-OneDriveShortcut.ps1)** — "Snelkoppeling toevoegen aan Mijn bestanden" voor een lijst gebruikers tegelijk: een snelkoppeling naar één SharePoint-map in de root van ieders OneDrive, gebruikers uit UPN's, een CSV of een Entra-groep. Meldt je gedelegeerd aan, werkt via een tijdelijke app-registratie met alleen de rechten die de run nodig heeft en verwijdert die weer. Rapporteert standaard, maakt aan met `-Apply`, slaat over wie er al een heeft.
+
 #### Prullenbak terugzetten
 
 Verwijderde bestanden en mappen terugzetten uit de prullenbak van een site of OneDrive — standaard een proefdraai, `-Apply` om echt terug te zetten.
@@ -458,6 +464,10 @@ Audit- en diagnosescripts, ingedeeld per workload. Maken waar van toepassing zel
   - Analyse van logboeken: mislukte aanmeldingen (4625), vergrendelingen (4740), Kerberos-fouten (4771), redenen voor verbreken van sessies (20/40)
   - Logbestand met tijdstempel opgeslagen in `C:\Temp\`; `-IncludeEventLogs` voor analyse van gebeurtenissen
 
+- Outlook-baseline-GPO ([`New-OutlookBaselineGPO.ps1`](scripts/RDS/New-OutlookBaselineGPO.ps1)) — maakt of werkt één gebruikers-GPO bij voor klassieke Outlook op sessiehosts: gedeelde mailboxen online, AutoDiscover rechtstreeks naar Microsoft 365, geen migratie naar nieuwe Outlook, geen hardwareversnelling; `-WhatIf`, toont GPO's die botsen
+
+- Gedeelde mailboxen werken niet bij in klassieke Outlook ([`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/Test-OutlookSharedMailboxes.ps1)) — per aangemelde gebruiker op een sessiehost: cached-mode-beleid (`CacheOthersMail`), AutoDiscover-overrides, leeftijd van de OST en vrije ruimte in de FSLogix-container, Office-build, Outlook-/FSLogix-events; alleen lezen, CSV + hints
+
 - Realtime RDS-monitor ([`Watch-RDSLive.ps1`](scripts/RDS/Watch-RDSLive.ps1)) — bevraagt de logboeken elke N seconden en streamt nieuwe gebeurtenissen naar de console + een logbestand:
   - Sessiegebeurtenissen: aanmelden (21), opnieuw verbinden (22/25), afmelden (23), verbreken (24), aanmelden mislukt (20), reden van verbreken (40) met leesbare redencodes
   - Beveiliging: mislukte RDP-aanmeldingen (4625 type 10), accountvergrendelingen (4740)
@@ -484,6 +494,8 @@ Audit- en diagnosescripts, ingedeeld per workload. Maken waar van toepassing zel
   - Meldt elke crash en hang van de drie apps op de host (Application Error 1000 / Application Hang 1002), ook die van klanten, gegroepeerd per app, module en foutcode
 
 - App-logverzamelaar ([`Get-M365AppsLog.ps1`](scripts/RDS/Get-M365AppsLog.ps1)) — alleen lezend, na een klacht: per gebruiker wat er geregistreerd is en draait, de AppX-/AppReadiness-/FSLogix-events, register en logs, en de taak, status en logs van de watchdog — afgezet tegen waar de watchdog op zou uitkomen, met zijn blinde vlekken (zoals de unified Copilot-app); één zip
+- Hostherstel in één keer ([`Repair-M365AppsHost.ps1`](scripts/RDS/Repair-M365AppsHost.ps1)) — op een host met de watchdog: FSLogix `InstallAppxPackages = 0` (met back-up), de package store en Teams / Outlook op de nieuwste build, een watchdog-run als test, een voor/na per app en gebruiker, en of een herstart nodig is (`-Restart` als er niemand is aangemeld)
+- Watchdog-installer ([`Install-M365AppsWatchdog.ps1`](scripts/RDS/Install-M365AppsWatchdog.ps1)) — installeert of werkt de watchdog, zijn hulpscripts en `Repair-M365AppsHost.ps1` bij op één host of de pool via remoting, met behoud van de webhook en instellingen van elke host, bestanden gecontroleerd op SHA-256; desgewenst daarna een controle of herstel per host
 
 ---
 
@@ -631,6 +643,8 @@ Twee scripts die de vluchtige tijdelijke schijf (`D:`) van een Azure-VM of AVD-s
 
 | Script | Doel |
 |---|---|
+| [`Export-Printer.ps1`](scripts/Device/Printer/Export-Printer.ps1) | De printers van een machine exporteren - instellingen als JSON-bestand, drivers, volledige printtickets - naar één zip in `C:\Temp`, klaar voor `Install-Printer.ps1` |
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1) | Eén AD- of Entra ID-beveiligingsgroep per printer (`SG-U-PRINTM-<printer>`) vanuit een printer x gebruiker-matrix, en de groeps-SID's als rechten in `printers.json` |
 | [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1) | Printerdrivers (gedownload van GitHub) en printers installeren zoals beschreven in een JSON-bestand |
 
 - Eén JSON zegt welke drivers er zijn, waar elk vandaan komt — een GitHub-release-asset, een map in een GitHub-repository, een willekeurige https-URL of een share — en welke TCP/IP-printers ze gebruiken. `-Printer` kiest een deel ervan
@@ -838,7 +852,9 @@ Elke map heeft een eigen [`readme.md`](readme.md) — deze boom is een plattegro
     │   │   └── <a href="scripts/Device/DriveMapping/New-CloudDriveMapping.ps1">New-CloudDriveMapping.ps1</a>   ← SharePoint-/OneDrive-bibliotheken aan stationsletters koppelen (WebDAV)
     │   ├── <a href="scripts/Device/Printer/readme.nl.md">Printer/</a>
     │   │   ├── <a href="scripts/Device/Printer/readme.nl.md">readme.md</a>
+    │   │   ├── <a href="scripts/Device/Printer/Export-Printer.ps1">Export-Printer.ps1</a>             ← printers, instellingen (JSON) en drivers van deze machine naar een zip
     │   │   ├── <a href="scripts/Device/Printer/Install-Printer.ps1">Install-Printer.ps1</a>            ← printerdrivers (van GitHub) + printers vanuit een JSON-bestand
+    │   │   ├── <a href="scripts/Device/Printer/New-PrinterGroup.ps1">New-PrinterGroup.ps1</a>           ← één AD- of Entra ID-groep per printer vanuit een printer x gebruiker-matrix
     │   │   └── <a href="scripts/Device/Printer/printers.example.json">printers.example.json</a>          ← elk veld en elke driverbron
     │   ├── <a href="scripts/Device/TempDisk/readme.nl.md">TempDisk/</a>
     │   │   ├── <a href="scripts/Device/TempDisk/readme.nl.md">readme.md</a>
@@ -864,7 +880,11 @@ Elke map heeft een eigen [`readme.md`](readme.md) — deze boom is een plattegro
     │   ├── <a href="scripts/RDS/readme.nl.md">readme.md</a>
     │   ├── <a href="scripts/RDS/Get-FSlogix-errors.ps1">Get-FSlogix-errors.ps1</a>            ← diagnose van FSLogix- / Azure Files-profielen
     │   ├── <a href="scripts/RDS/Get-M365AppsLog.ps1">Get-M365AppsLog.ps1</a>               ← logverzamelaar: apps per gebruiker vs. de watchdog
+    │   ├── <a href="scripts/RDS/Install-M365AppsWatchdog.ps1">Install-M365AppsWatchdog.ps1</a>      ← watchdog op de pool installeren/bijwerken, instellingen behouden
     │   ├── <a href="scripts/RDS/Invoke-FSLogixShrink.ps1">Invoke-FSLogixShrink.ps1</a>          ← FSLogix-profielschijven verkleinen, compressie controleren
+    │   ├── <a href="scripts/RDS/New-OutlookBaselineGPO.ps1">New-OutlookBaselineGPO.ps1</a>        ← gebruikers-GPO: Outlook-baseline voor sessiehosts
+    │   ├── <a href="scripts/RDS/Repair-M365AppsHost.ps1">Repair-M365AppsHost.ps1</a>           ← M365-apps op een host herstellen + testen, herstartoordeel
+    │   ├── <a href="scripts/RDS/Test-OutlookSharedMailboxes.ps1">Test-OutlookSharedMailboxes.ps1</a>   ← gedeelde mailboxen blijven hangen in klassieke Outlook
     │   ├── <a href="scripts/RDS/Test-RDSDiagnostics.ps1">Test-RDSDiagnostics.ps1</a>           ← diagnose van mislukte RDP-/RDWeb-aanmeldingen
     │   ├── <a href="scripts/RDS/Update-SessionHostImage.ps1">Update-SessionHostImage.ps1</a>       ← Teams / Outlook / Copilot geschikt voor FSLogix op de image
     │   ├── <a href="scripts/RDS/Watch-M365Apps.ps1">Watch-M365Apps.ps1</a>                ← watchdog: Teams / Outlook / Copilot, herstel, n8n
@@ -1011,6 +1031,202 @@ Deze scripts worden geleverd zoals ze zijn. Test altijd in een niet-productieomg
 
 > Opmerking: oudere vermeldingen kunnen verwijzen naar historische mapnamen zoals [`Custom Scripts/`](scripts/Custom%20Scripts/readme.nl.md) en `Testing Scripts/`. Die padnamen geven de structuur van de repository weer op het moment van die wijziging.
 
+### 2026-12-10
+| Wijziging |
+|--------|
+| [`Watch-M365Apps.ps1`](scripts/RDS/readme.nl.md#watch-m365appsps1): een gebruiker op een build van Foto's of Knipprogramma **ouder dan de host klaarzet** is nu een bevinding (`OldBuild`), ook bij klanten, en wordt in diens sessie op de klaargezette build gezet (vanaf het eigen manifest, alleen als de app dicht is, met een eigen wachttijd). Voorheen zag niets dat: op LEM-AVD-4 liet één gebruiker op Foto's 2026.11080 (klaargezet: 2608.1401) elke registratie van Foto's tegelijk mislukken voor vier andere gebruikers (`0x80073CF9` / `0x80070490`), en elke run registreerde die vier voor niets opnieuw en meldde `repair-failed` |
+| Zelfde script: een mislukte registratie waarna de gebruiker op de huidige build geregistreerd en Ok is, wordt niet meer opnieuw geregistreerd; `OldBuild` start geen herstel van de host; een gebruikersherstel dat door de wachttijd wordt overgeslagen, staat op het scherm; het oude uitvoerbare bestand van Foto's (`Microsoft.Photos.exe`) telt als draaiende Foto's |
+| Gecontroleerd: alleen de syntaxcontrole. Nog niet op een sessiehost gedraaid |
+| Vervolg dezelfde dag: de eerste run op LEM-AVD-4 brak af in de gebruikerscontrole (`The property 'Version' cannot be found`) - de `OldBuild`-controle las `.Version` rechtstreeks onder `Set-StrictMode`, terwijl niet elk pakketobject dat Windows voor een andere gebruiker teruggeeft die heeft. Nu via `Get-PropertyValue`, zoals `Status` en `InstallLocation` al gingen; een pakket zonder versie wordt niet op zijn build beoordeeld. Gecontroleerd: syntaxcontrole |
+### 2026-12-02 (4)
+| Wijziging |
+|--------|
+| [`New-OutlookBaselineGPO.ps1`](scripts/RDS/readme.nl.md#new-outlookbaselinegpops1), conflictcontrole: die zocht in elk GPO-rapport naar de letterlijke tekst van elke waardenaam, en `Enable` komt overeen met `<Enabled>` in elk rapport, waardoor elke GPO in het domein als conflict werd gemeld. Waardenamen worden nu als heel woord gezocht, en `Enable`, `SyncWindowSetting`, `DownloadSharedFolders` en `DownloadPublicFolderFavorites` ook op hun registerpad of ADMX-beleidsnaam |
+| Geverifieerd: op het klantdomein meldde de eerste run alle 13 GPO's; de nieuwe patronen getest op voorbeeldtekst uit een rapport (algemene `<Enabled>` geen treffer, extra registerinstelling en ADMX-naam wel). Nog niet opnieuw op het domein gedraaid |
+### 2026-12-02 (3)
+| Wijziging |
+|--------|
+| Nieuw [`New-OutlookBaselineGPO.ps1`](scripts/RDS/readme.nl.md#new-outlookbaselinegpops1): maakt of werkt één gebruikers-GPO bij met een baseline voor klassieke Outlook op sessiehosts - cached mode met een synchronisatievenster, gedeelde mailboxen/mappen online (`CacheOthersMail`/`DownloadSharedFolders` = 0), geen migratie naar nieuwe Outlook, `ExcludeExplicitO365Endpoint` verwijderd, `ExcludeScpLookup` en `ExcludeLastKnownGoodUrl` gezet, schakelaar voor nieuwe Outlook verborgen, hardwareversnelling in Office uit. Idempotent, `-WhatIf`, toont andere GPO's die dezelfde waarden zetten. Les uit gedeelde mailboxen die niet meer bijwerkten na de Microsoft-storing van 12-13 nov 2026 |
+| Geverifieerd: alleen syntaxcheck. Nog niet tegen een domein gedraaid; de GPP-Delete-actie na de eerste run in GPMC controleren |
+### 2026-12-02 (2)
+| Wijziging |
+|--------|
+| Nieuw [`Export-GPOInventory.ps1`](scripts/ActiveDirectory/readme.nl.md#export-gpoinventoryps1): export (alleen lezen) van elke GPO - overzichts-CSV (status, datums, koppelingen, WMI-filter, niet-gekoppeld), instellingen-CSV (Beheersjablonen, GPP-registeritems met actie, andere extensies), HTML per GPO en gebundeld, optioneel RSoP voor één gebruiker op één server, en `-Search` om te vinden welke GPO een waarde bevat. `GroupPolicy` toegevoegd aan `NotManaged` in RequiredModules.psd1 (RSAT) |
+| Geverifieerd: alleen syntaxcheck. Nog niet tegen een domein gedraaid |
+### 2026-12-02
+| Wijziging |
+|--------|
+| Nieuw [`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/readme.nl.md#test-outlooksharedmailboxesps1): controle (alleen lezen) op een sessiehost voor gedeelde mailboxen die niet meer bijwerken in klassieke Outlook - per aangemelde gebruiker het cached-mode-beleid (`CacheOthersMail`), AutoDiscover-overrides, leeftijd van de OST en vrije ruimte op het volume (FSLogix-container vol), Office-build en Outlook-/FSLogix-events, met hints. In het menu (toets `-`) |
+| Geverifieerd: alleen syntaxcheck. Nog niet op een sessiehost gedraaid |
+### 2026-12-01
+| Wijziging |
+|--------|
+| [`Remove-PhishingMessage.ps1`](scripts/Exchange/readme.nl.md#remove-phishingmessageps1), Purview-engine: de Security & Compliance-verbinding gaf `-DelegatedOrganization` mee zodra `-TenantId` was opgegeven, ook buiten GDAP. Dat is de partnerroute; zonder GDAP-relatie antwoordt de dienst met een HTML-foutpagina en faalt `Connect-IPPSSession` met `Unexpected character encountered while parsing value: <` - nadat de tijdelijke Graph-app al was aangemaakt en weer verwijderd. Nu alleen onder GDAP, dezelfde regel die `Connect-M365Exchange` volgt |
+| Gecontroleerd: alleen de syntaxcheck. Nog niet opnieuw gedraaid tegen de tenant waar het faalde |
+### 2026-11-17
+| Wijziging |
+|--------|
+| Nieuw [`Add-OneDriveShortcut.ps1`](scripts/SharePoint/readme.nl.md#add-onedriveshortcutps1): zet bij een lijst gebruikers (UPN's, CSV of Entra-groep) een snelkoppeling naar één SharePoint-map in hun OneDrive - wat "Snelkoppeling toevoegen aan Mijn bestanden" doet, voor veel mensen tegelijk. Aanmelden zoals bij de andere SharePoint-scripts: gedelegeerd als admin, een tijdelijke app-registratie met alleen de Graph-rechten die de run nodig heeft (`Files.Read.All` voor een rapport, `Files.ReadWrite.All` met `-Apply`), aan het eind verwijderd. Rapporteert standaard, maakt aan met `-Apply`, slaat een gebruiker over die al een snelkoppeling naar de map heeft |
+| Gecontroleerd: alleen de syntaxcheck. Nog niet tegen een tenant gedraaid - eerst `-Apply` voor één gebruiker en de snelkoppeling in diens OneDrive controleren |
+### 2026-11-03 (11)
+| Wijziging |
+|--------|
+| Nieuw [`Save-StoreAppPackage.ps1`](scripts/RDS/Save-StoreAppPackage.ps1): Foto's en Knipprogramma als complete, door Microsoft ondertekende pakketbestanden - de nieuwste bundle en de frameworks die hij nodig heeft - van Microsofts leveringsdienst, anoniem: geen Store-app, winget of aanmelding. Elk bestand wordt gecontroleerd op grootte, de SHA-256 die Microsoft publiceert en een geldige Microsoft-handtekening, in `C:\IT\AppWatchdog\Packages`. [`Repair-M365AppsHost.ps1`](scripts/RDS/Repair-M365AppsHost.ps1) zet vanaf daar klaar als een app niet klaargezet is of de map een nieuwere build heeft; de installer installeert het en haalt op met `-Then Repair -FetchPackages` |
+| Niet meer klaarzetten vanuit een geïnstalleerde map en niet meer verwijderen voor alle gebruikers: `Add-AppxProvisionedPackage -FolderPath` weigert een WindowsApps-map ("No applicable main package was found"), dus `-FromHost` zette nooit klaar - Knipprogramma bleef niet klaargezet op LEM-AVD-4 - en `Remove-AppxPackage -AllUsers` van de halve Foto's 11090 haalde Foto's en Knipprogramma uit de klaarzetting van LEM-AVD-6. Oudere builds worden alleen per gebruiker verwijderd; de watchdog zet alleen klaar vanuit pakketbestanden |
+| Geverifieerd: in Windows PowerShell 5.1 de download van Knipprogramma 2022.2608.41 (823 MB) en Foto's 2026.11090.22001 (1,1 GB) met hun frameworks, van elk bestand grootte, SHA-256 en handtekening kloppend; de keuze in stap 3 tegen nagebootste mappen; de GitHub-download en hashcontroles van het plakblok. Klaarzetten vanuit de bestanden nog niet gedraaid op een sessiehost |
+### 2026-11-03 (10)
+| Wijziging |
+|--------|
+| [`Repair-M365AppsHost.ps1`](scripts/RDS/readme.nl.md#repair-m365appshostps1) en [`Install-M365AppsWatchdog.ps1`](scripts/RDS/readme.nl.md#install-m365appswatchdogps1) krijgen `-StoreLatest`: Foto's en Knipprogramma op de huidige Microsoft Store-build, compleet klaargezet (bundle, frameworks, licentie) en geregistreerd voor iedereen die is aangemeld - één plakblok per host doet het voor iedereen. Oorzaak op LEM-AVD-6: toen itce.test zich aanmeldde, werd elke aangemelde gebruiker naar Store-builds Foto's 2026.11090 en Knipprogramma 11.2608 gezet waarvan de bundle weg was, en elke registratie faalde met `0x80070490`; ze terugzetten naar de klaargezette build hield maar tot de volgende aanmelding. Compleet klaargezet vanuit de Store registreren de builds weer |
+| Geverifieerd: op LEM-AVD-6 met de hand (`Repair-AppxPackageStore.ps1 -Name snippingtool,photos -Provision`, daarna `Repair-M365AppsHost.ps1`) - Foto's en Knipprogramma werken weer. Syntaxcontrole; in Windows PowerShell 5.1 de verdeling in stap 3 met en zonder `-StoreLatest`. De schakelaar zelf nog niet gedraaid op een sessiehost |
+### 2026-11-03 (9)
+| Wijziging |
+|--------|
+| [`Repair-M365AppsHost.ps1`](scripts/RDS/readme.nl.md#repair-m365appshostps1) zet elke app op één build, de nieuwste: Foto's en Knipprogramma worden klaargezet vanaf de nieuwste build op de host als die nieuwer is dan de klaargezette, aangemelde gebruikers gaan naar de klaargezette build (ook vanaf een oudere), en een nieuwe stap 3c verwijdert elke oudere build van Teams, Outlook, Foto's en Knipprogramma - bij afgemelde gebruikers en als oudere klaargezette kopie - en laat alleen een build staan waar een aangemelde gebruiker nog op zit. Oorzaak gevonden op LEM-AVD-6: elke registratie van de nieuwe Outlook liet Windows twee afgemelde gebruikers op 1.2026.1001.200 bijwerken, dat faalde bij hen met `0x80070490` en trok de registratie mee, dus startte Outlook niet voor itceadmin; met 1001.200 met de hand verwijderd opende hij weer. Hoofdpakket wordt met hoofdpakket vergeleken: `-RemoveOld` van het hersteltool vergelijkt met de klaargezette vermelding - bij Knipprogramma de bundle - en zou elke build weghalen |
+| Geverifieerd: op LEM-AVD-6 met de hand, de oudere Outlook-build verwijderd en 1.2026.1013.100 opnieuw geregistreerd voor itceadmin - Outlook opent. Syntaxcontrole; in Windows PowerShell 5.1 het opruimen tegen nagebootste Knipprogramma-builds - de klaargezette 11.2608 blijft hoewel de klaargezette vermelding bundle 2022.2608 is, 11.2607 blijft voor een aangemelde gebruiker, 11.2606 van afgemelde gebruikers verwijderd, de oudere klaargezette bundle 2022.2607 weggehaald. Het script zelf nog niet gedraaid op een sessiehost |
+### 2026-11-03 (8)
+| Wijziging |
+|--------|
+| [`Watch-M365Apps.ps1`](scripts/RDS/readme.nl.md#watch-m365appsps1) start of sluit geen apps meer waar niemand om vroeg. De starttest startte elke run elke app van ons eigen account die niet draaide - in een sessie waarin iemand werkt kwam alles wat die had gesloten elke 30 minuten terug - en een update sloot een draaiende app. Nu wordt een app alleen geopend als ze hem in de laatste 30 minuten zelf probeerden te openen en Windows weigerde, zoals bij een klant: hersteld, daarna voor hen geopend en open gelaten. Verder wordt niets gestart, ook niet na een update of herstel, en een open app wordt nooit gesloten voor een update. De update-stap vergeleek ook het hoofdpakket van Knipprogramma (11.2607) met de klaargezette bundle (2022.2607) en "werkte het elke run bij" naar dezelfde build; nu hoofdpakket met hoofdpakket |
+| [`Repair-M365AppsHost.ps1`](scripts/RDS/readme.nl.md#repair-m365appshostps1) start niets: een app die in orde is blijft ongemoeid, een herstelde wordt door de watchdog-run geopend voor wie hem probeerde te openen, en een app die openstaat wordt niet aangeraakt, ook niet bij ons eigen account |
+| Geverifieerd: syntaxcontrole; in Windows PowerShell 5.1 de startbeslissingen tegen nagebootste pakketten - itceadmin probeerde Outlook te openen: geopend en open gelaten; Teams en Foto's dicht: niet gestart; de volgende ronde start niets |
+### 2026-11-03 (7)
+| Wijziging |
+|--------|
+| [`Repair-M365AppsHost.ps1`](scripts/RDS/readme.nl.md#repair-m365appshostps1) herstelt Foto's en Knipprogramma per gebruiker. De diagnose van LEM-AVD-6 toonde de oorzaak: de Microsoft Store had ze per gebruiker bijgewerkt (Foto's 2026.11090, Knipprogramma 11.2608) naar builds waarvan de bundle niet op de host staat, en elke registratie daarvan - op familienaam, zoals de watchdog doet - faalt met `0x80070490` in de toestand "Resolved" van de deployment engine. Nieuw: stap 2b zet de automatische app-updates van de Store uit (`AutoDownload = 2`, met back-up), stap 3b controleert elke aangemelde gebruiker, herstelt in hun eigen sessie (een nieuwere Store-build alleen voor hen verwijderd, het klaargezette hoofdpakket geregistreerd vanaf zijn manifest, daarna elke andere build op de host), controleert na elke poging opnieuw, en test de start voor ons eigen account voordat klanten aangeraakt worden; stap 6 stuurt de run naar n8n, dat per run een regel bijhoudt in een logtabel |
+| [`Watch-M365Apps.ps1`](scripts/RDS/readme.nl.md#watch-m365appsps1): de starttest werkt weer. Als System zocht `Get-AppxPackageManifest` elk pakket op voor System, dat geen van de apps heeft, dus kwamen Teams, Outlook en Foto's terug als "its manifest names no executable - not started"; het manifest wordt nu uit de map van het pakket gelezen. De enige app van Foto's is `AppListEntry="none"` en werd ook overgeslagen. Laat registreren op familienaam een gebruiker zonder het pakket, dan wordt het klaargezette hoofdpakket vanaf zijn eigen manifest geregistreerd |
+| Geverifieerd: syntaxcontrole; in Windows PowerShell 5.1 en PowerShell 7 de app-ingang van Foto's, Knipprogramma, Teams en Outlook uit hun manifesten op dit werkstation, een opdracht in een sessie via een taak met de uitvoer teruggelezen, de versievergelijking van bundle en hoofdpakket, en het herstel per gebruiker tegen nagebootste builds (nieuwere build verwijderd, de klaargezette geregistreerd, een tweede poging na een mislukte controle, elk opgebouwd script parst). Nog niet gedraaid op een sessiehost |
+| Het blok om op een host te plakken (RDS-readme) is vastgepind op installer `4e6db84`, die deze scripts op `ef61127` installeert - van begin tot eind geverifieerd met `-WhatIf`: elke SHA-256 klopt met wat GitHub levert |
+### 2026-11-03 (6)
+| Wijziging |
+|--------|
+| [`Install-M365AppsWatchdog.ps1`](scripts/RDS/readme.nl.md#install-m365appswatchdogps1) op zichzelf installeert de scripts op `c331d22` (de `Repair-M365AppsHost.ps1` voor vijf apps); het blok om op een host te plakken is vastgepind op die installer (`4d5c7ee`) en geeft `-App Teams,Outlook,Copilot,SnippingTool,Photos` mee, zodat elke host alle vijf bewaakt - in `config.json` van LEM-AVD-6 ontbrak Knipprogramma |
+| Geverifieerd: het plakblok van begin tot eind in Windows PowerShell 5.1 met `-WhatIf` - installer en alle vier de bestanden van GitHub, elke SHA-256 klopt, de app-lijst komt aan als vijf apps. Nog niet gedraaid op een sessiehost |
+### 2026-11-03 (5)
+| Wijziging |
+|--------|
+| [`Repair-M365AppsHost.ps1`](scripts/RDS/readme.nl.md#repair-m365appshostps1) controleert en herstelt alle vijf de apps: Copilot staat in het voor/na (de versie van de unified app volgens Edge Update, `copilotapp.exe` op schijf, een Start-menu-item voor alle gebruikers) en wordt geïnstalleerd met `Repair-AppxPackageStore -Name copilot -Provision` als hij niet op de host staat; Foto's of Knipprogramma die niet klaargezet is wordt opnieuw klaargezet met `-Provision -FromHost` in plaats van alleen de store op te schonen. Voorheen werd Copilot aan de watchdog-run overgelaten en bleef een ontbrekend Foto's of Knipprogramma ontbreken |
+| Geverifieerd: syntaxcontrole; in Windows PowerShell 5.1 de Copilot-lezer tegen de unified app op dit werkstation (versie, pad, geen Start-menu-item voor alle gebruikers - genoemd), de momentopname tegen nagebootste AppX-gegevens met Foto's niet klaargezet (Foto's naar `-FromHost`, Knipprogramma alleen de store, geen Copilot-installatie). Nog niet gedraaid op een sessiehost |
+### 2026-11-03 (4)
+| Wijziging |
+|--------|
+| [`Install-M365AppsWatchdog.ps1`](scripts/RDS/readme.nl.md#install-m365appswatchdogps1) draait op zichzelf op een sessiehost: zonder checkout ernaast haalt het de watchdog, `Repair-AppxPackageStore.ps1`, `Get-M365AppsLog.ps1` en `Repair-M365AppsHost.ps1` van GitHub op een vastgepinde commit (`e500253`) en weigert het elk bestand waarvan de SHA-256 niet klopt. De RDS-readme heeft het blok om op een host te plakken (of vanuit de RMM te draaien) dat de installer zelf op een vastgepinde commit en hash downloadt, en daarna installeert en herstelt. Voorheen had de installer een checkout nodig, en die hebben de hosts niet |
+| Geverifieerd: syntaxcontrole; in Windows PowerShell 5.1 en PowerShell 7 downloadt de installer, gekopieerd buiten de checkout, alle vier de bestanden van GitHub en klopt elke hash, een verkeerde vastgepinde hash wordt geweigerd zonder iets te installeren, de downloadmap wordt daarna verwijderd, en vanuit de checkout worden de lokale bestanden gebruikt; het plakblok van begin tot eind met `-WhatIf`. Nog niet gedraaid op een sessiehost |
+### 2026-11-03 (3)
+| Wijziging |
+|--------|
+| Nieuw [`Install-M365AppsWatchdog.ps1`](scripts/RDS/readme.nl.md#install-m365appswatchdogps1): installeert of werkt de watchdog, `Repair-AppxPackageStore.ps1`, `Get-M365AppsLog.ps1` en `Repair-M365AppsHost.ps1` bij vanuit deze checkout op één host of de pool via remoting. `Watch-M365Apps.ps1 -Install` leest de bestaande `config.json` niet, dus opnieuw installeren zonder `-WebhookUrl` was de webhook kwijt; de installer leest de config en het taakinterval van elke host op de host zelf (het token verlaat hem nooit) en geeft ze door, een gegeven parameter wint. De map wordt afgeschermd voordat er iets gekopieerd wordt, elk bestand op de host gecontroleerd op SHA-256, de taak daarna gecontroleerd, en `-Then Check` / `-Then Repair` (`-Restart`) draait `Repair-M365AppsHost.ps1` host na host. Menutoets `=` |
+| Geverifieerd: syntaxcontrole; in PowerShell 7 en Windows PowerShell 5.1 de installatiestap tegen een nagebootste `Watch-M365Apps.ps1` en taak - elke instelling uit `config.json` en het interval van 45 minuten van de taak doorgegeven, `-Account` vervangt alleen de accounts, een bestand met een andere hash geweigerd; `-WhatIf` voor de hele run. Nog niet gedraaid tegen een sessiehost: remoting, het kopiëren en de echte `-Install` zijn niet getest |
+### 2026-11-03 (2)
+| Wijziging |
+|--------|
+| Nieuw [`Repair-M365AppsHost.ps1`](scripts/RDS/readme.nl.md#repair-m365appshostps1): alles wat de watchdog op een sessiehost blijft melden, in één keer hersteld en getest. Een voor/na per app (klaargezette build, aangemelde gebruikers die hem hebben, mislukte registraties in 24 uur), FSLogix `InstallAppxPackages = 0` na een `.reg`-back-up (het afspelen achter de dagelijkse Outlook-`0x80073CF9` / `0x80070490` bij aanmelden), `Repair-AppxPackageStore.ps1` voor Teams / Outlook (`-Latest -Provision`) en Foto's / Knipprogramma (alleen de store) terwijl de watchdog-taak stilstaat, daarna de watchdog-taak zelf als test, en of een herstart nodig is - met `-Restart` alleen als er niemand is aangemeld. Menutoets `+` |
+| Geverifieerd: syntaxcontrole; in Windows PowerShell 5.1 de leesfuncties op dit werkstation (aangemelde gebruikers, FSLogix-waarde, herstartsignalen, aantal events), en de momentopname per app tegen nagebootste AppX-gegevens (nieuwste klaargezette build gekozen, een gebruiker zonder de app genoemd, een `401`/`404`-paar één keer geteld, apps buiten `config.json` van de watchdog weggelaten). Nog niet gedraaid op een sessiehost: het herstel, het stilzetten van de taak en de testrun van de watchdog zijn niet getest |
+### 2026-11-03
+| Wijziging |
+|--------|
+| [`Watch-M365Apps.ps1`](scripts/RDS/readme.nl.md#watch-m365appsps1): een mislukte pakketregistratie wordt één keer gemeld in plaats van twee keer. Windows schrijft voor dezelfde mislukking AppXDeploymentServer `401` met de algemene `0x80073CF9` en `404` met de oorzaak (`0x80070490`); de events werden per code geteld, dus elke gebruiker kreeg twee `[FAIL]`-regels en elk rapport noemde elke mislukking dubbel. Nu één per gebruiker, pakket en seconde, onder de oorzaak als een van de twee die noemt |
+| [`Watch-M365Apps.ps1`](scripts/RDS/readme.nl.md#watch-m365appsps1): `DismInitialize failed 0xc0040009` van `Get-AppxProvisionedPackage` breekt de run niet meer meteen af - het wordt tot twee keer opnieuw gevraagd, 15 seconden uit elkaar. Eén keer gezien in twee weken logs van een sessiehost; de volgende run ging goed |
+| Geverifieerd: syntaxcontrole; het groeperen van events in PowerShell 7 en 5.1 tegen gesimuleerde 401/404-paren (in beide volgordes) en een losse 401 - telkens één bevinding, met `0x80070490` waar het paar die had. Nog niet gedraaid op een sessiehost; de DISM-herhaling is niet nagebootst |
+### 2026-10-30
+| Wijziging |
+|--------|
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): printers worden op hun exacte naam gevonden, aangepast en verwijderd. `Get-Printer -Name` leest een naam als wildcardpatroon, waardoor een wachtrij als `Kantoor [A3]` nooit gevonden werd en bij elke run opnieuw toegevoegd werd (en faalde) |
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): `"permissions": []` betekent nu alleen beheerders, zoals gedocumenteerd. Eerder werd de lege lijst tot niets uitgerold en gelezen als een ontbrekend veld, waardoor de ACL ongemoeid bleef en Iedereen nog kon printen |
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): duplex, kleur, papierformaat en lade worden na het instellen teruggelezen. Wat de driver niet overnam wordt één keer gemeld en vastgelegd onder `HKLM:\SOFTWARE\M365-Scripts\InstallPrinter\RefusedSettings` in plaats van bij elke run als werk te tellen, waardoor `-CheckOnly` eeuwig op exitcode 2 bleef. Een nieuwe waarde, een andere driver of `-Force` probeert het opnieuw. Een onbekende `paperSize` is nu een fout in de JSON-controle, met de namen die erop lijken |
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): de vergrendeling voor één run tegelijk wordt aangemaakt met toegang voor SYSTEM en Administrators, zodat een run die met de hand gestart wordt terwijl een RMM-run bezig is wacht in plaats van te falen met "access denied"; een vergrendeling die niet geopend kan worden wordt uitgewacht |
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): kleinere verstevigingen. Uitvoer van pnputil/expand.exe op stderr breekt de aanroep in Windows PowerShell 5.1 niet meer af voordat de exitcode gelezen is; een lege of onleesbare INF in een leverancierspakket wordt overgeslagen in plaats van de driver te laten falen; INF-sectiekoppen met commentaar en `CatalogFile.NTamd64.10.0` / catalogusnamen tussen aanhalingstekens worden begrepen; drivernamen met `[ ]` worden exact vergeleken; `portName` mag geen `[ ] * ?` bevatten; een relatieve `-WorkingDir`/`-LogPath` wordt absoluut gemaakt; `-NonInteractive` vraagt nooit iets; onder `-WhatIf` wordt een vastgelopen job gestopt en verschijnen er geen "What if"-regels voor werkbestanden |
+| Geverifieerd: syntaxcontrole; in PowerShell 7 en 5.1 de JSON-controle (`[]` als gezet gezien, onbekende `paperSize`, `portName` met haken), opzoeken op exacte naam tegen de printers op deze machine (een patroon met haken matcht niet meer), `-Full` geeft nog de SDDL, de INF-parser op een testpakket met een lege INF, commentaar achter een sectiekop en een catalogus met versie en aanhalingstekens, een native commando dat naar stderr schrijft (exitcode gelezen), en de vergrendeling met ACL (5.1) en zonder (7). **Niet** geverifieerd: een echte (verhoogde) installatie, het teruglezen van geweigerde instellingen tegen een echte driver, en twee overlappende runs onder verschillende accounts |
+### 2026-10-29 (7)
+| Wijziging |
+|--------|
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): fixes na een review van de wijzigingen van vandaag. Een Azure SAS-handtekening komt niet meer in de log, op het scherm of in de registerwaarde `ConfigPath` (getoond als `sig=***`). Drivers, tickets en zips naast een JSON uit de GitHub contents API (`api.github.com/.../contents/...`) worden nu als bestand gedownload in plaats van hun JSON-beschrijving. `-WhatIf` en `-CheckOnly` pakken een zip-config uit in een eigen tijdelijke map, zodat ze `<WorkingDir>\config` niet meer vervangen terwijl een echte run die leest, en een zip-config faalt niet meer onder `-WhatIf`. `-WhatIf -ApplySettings` toont nu de ticketstap voor een nieuwe printer. Een ticket dat de driver weigert wordt als gedaan gemarkeerd, zodat `-CheckOnly` het niet elke run als werk meldt. Een `manage`/`manageDocuments`-regel die niet resolvet wordt meteen weggelaten in plaats van na tot 2 minuten wachten per printer |
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1): `-TenantId` als domein herkent nu een bestaande Graph-sessie van die tenant, en een sessie zonder `Group.ReadWrite.All`/`User.Read.All` wordt niet hergebruikt maar opnieuw aangemeld met die scopes |
+| Geverifieerd: syntax en PSScriptAnalyzer; in PowerShell 7 en 5.1 `-WhatIf`-runs (map- en zip-config, met `-ApplyPermissions -ApplySettings`) en `-CheckOnly` tegen een echte GitHub-URL met gemaskeerde handtekening; de eerdere URL-/tickettests; het aanmelden van New-PrinterGroup met gemockte Graph (sessie hergebruikt, zelfde tenant via domein, andere tenant, ontbrekende scopes, GDAP). **Niet** geverifieerd: een echte (verhoogde) installatie, het toepassen van een ticket, de GitHub contents API met een token |
+### 2026-10-29 (6)
+| Wijziging |
+|--------|
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): nieuwe `-ApplySettings` (NinjaOne `applySettings`) past het volledige printticket van elke printer toe - elke fabrikantinstelling, ook die de JSON-velden niet dekken. Het ticket is het nieuwe veld `printTicket` van de printer, of `settings/<printer>.xml` naast de JSON voor exports van vóór dat veld, opgehaald zoals de drivers (schijf, share, https met SAS-token). Het gaat eerst, dubbelzijdig/kleur/papier/lade uit de JSON eroverheen. Het wordt één keer per ticket toegepast: de SHA256 staat onder `HKLM:\SOFTWARE\M365-Scripts\InstallPrinter\PrintTickets`, zodat latere wijzigingen niet elke run worden overschreven. Voorheen schreef Export-Printer de tickets, maar paste niets ze toe |
+| [`Export-Printer.ps1`](scripts/Device/Printer/Export-Printer.ps1): elke printer in printers.json krijgt `"printTicket": "settings/<printer>.xml"` |
+| Geverifieerd: syntaxcontrole; in PowerShell 7 en 5.1 het laden van het ticket uit het veld, uit de `settings/`-terugval (met een naam waar `/` in staat), een ontbrekende terugval (stil niets), een ontbrekend opgegeven bestand (waarschuwing) en een HTML-pagina in plaats van een ticket (geweigerd); de URL van een ticket naast een blob-JSON houdt het SAS-token. **Niet** geverifieerd: het toepassen van een ticket (`Set-PrintConfiguration -PrintTicketXml` vraagt verhoogde rechten, deze sessie had die niet) en een volledige run |
+### 2026-10-29 (5)
+| Wijziging |
+|--------|
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): `-ConfigPath` haalt de printers overal vandaan - `printers.json`, een map waarin die staat, of een Export-Printer-zip, op schijf, op een share of via https (GitHub raw, een Azure Storage-blob met SAS-token, elke webserver; een URL zonder bestandsnaam is een map). Relatieve driverpaden gelden ten opzichte van waar de JSON staat: zijn map, of zijn URL met het SAS-token of een andere query erbij. Voorheen werkte een relatief `path` alleen bij een JSON op schijf, en moest een exportzip eerst met de hand worden uitgepakt |
+| [`Export-Printer.ps1`](scripts/Device/Printer/Export-Printer.ps1): elke driver gaat als `drivers/<naam>.zip` in de export in plaats van als map, omdat een map niet via https te downloaden is. De uitgepakte export kan nu in een GitHub-repository of storage-container worden gezet en vanaf zijn URL worden geïnstalleerd. Drivermappen uit oudere exports werken nog steeds vanaf schijf |
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): rechten zijn opt-in. `-ApplyPermissions` (NinjaOne `applyPermissions`) past de `permissions` uit de JSON toe; zonder worden ze genegeerd en blijft de ACL van elke wachtrij zoals hij is, zodat één JSON dient voor klanten met en zonder printgroepen. Vervangt `-SkipPermissions` uit item (2), dat het andersom deed. **Gedragswijziging**: een uitrol die op `permissions` rekent moet `-ApplyPermissions` toevoegen |
+| Geverifieerd: syntaxcontrole van beide scripts; in PowerShell 7 en 5.1 de URL-resolutie (blob met SAS - token behouden, spaties en `\` afgehandeld -, GitHub raw, een pad met eigen query, een map-URL) en `-ConfigPath` als JSON-bestand, map en exportzip (uitgepakt naar `<WorkingDir>\config`). **Niet** geverifieerd: een echte download van een blob of GitHub, een volledige installatie, en een nieuwe export met gezipte drivers |
+### 2026-10-29 (4)
+| Wijziging |
+|--------|
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): een `manage`- of `manageDocuments`-principal die niet te vinden is wordt met een waarschuwing weggelaten in plaats van de wachtrij tegen te houden. Een printers.json die vóór item (3) is geëxporteerd kan het account bevatten waarmee de wachtrij is aangemaakt (`BVLBVBA\itceadmin` als manage); waar dat account niet bestaat werd de wachtrij helemaal niet geïnstalleerd. Alleen een `print`-principal faalt nog gesloten, omdat dan onduidelijk is wie mag afdrukken |
+| Geverifieerd: syntaxcontrole; in PowerShell 7 en 5.1 geeft `BVLBVBA\itceadmin` (manage) + Everyone (print) een waarschuwing en de toekenning Everyone=print, en een onvindbare printgroep houdt de wachtrij nog steeds tegen. **Niet** geverifieerd op de BVL-machine |
+### 2026-10-29 (3)
+| Wijziging |
+|--------|
+| [`Export-Printer.ps1`](scripts/Device/Printer/Export-Printer.ps1): het account waarmee een wachtrij is aangemaakt komt niet meer in printers.json. Windows geeft de maker "manage" op de wachtrij, dus een export van een machine die met een beheerdersaccount (zoals `BVLBVBA\itceadmin`) is ingericht schreef `permissions` met dat account en Everyone - de wachtrij leek dan niet meer de standaard, en op een doel waar het account niet bestaat weigerde Install-Printer de wachtrij. "manage" blijft nu weg voor een account in de lokale groep Administrators (rechtstreeks of via een domeingroep; Administrators houdt sowieso volledig beheer) en voor een lokaal account dat niet meer bestaat (het installatieaccount van een image, alleen nog een kale SID). Een wachtrij met verder alleen Everyone die mag afdrukken krijgt helemaal geen `permissions` |
+| Geverifieerd: syntaxcontrole; op deze machine in PowerShell 7 en 5.1 - de maker `AzureAD\SjoerdKanon` (beheerder via een Entra-groep) op AnyDesk Printer en OneNote, en het verwijderde installatieaccount `S-1-5-21-...-1000` op Microsoft Print to PDF en Fax, blijven weg en alle vier komen uit als standaard. **Niet** geverifieerd op de BVL-machine met `BVLBVBA\itceadmin` |
+### 2026-10-29 (2)
+| Wijziging |
+|--------|
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): nieuwe `-SkipPermissions` (NinjaOne-selectievakje `skipPermissions`). Negeert elk `permissions`-veld in de JSON, zodat de printers zonder groepen worden geïnstalleerd en de ACL van elke wachtrij met rust wordt gelaten (Iedereen mag printen) - één JSON voor klanten die met printgroepen werken en klanten die dat niet doen. Voorheen paste een JSON met `permissions` die altijd toe, en een groep die niet te vinden was hield de wachtrij tegen. Een wachtrij die al een groeps-ACL heeft houdt die: de schakelaar zet hem niet terug naar Iedereen |
+| Geverifieerd: syntaxcontrole; onder `Set-StrictMode` wordt het veld verwijderd bij de printers die het hebben en blijven de andere ongemoeid. **Niet** geverifieerd op een machine |
+### 2026-10-29
+| Wijziging |
+|--------|
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1): `-Directory Entra` laadt `Startup/Connect-M365.ps1` niet meer; aanmelden (GDAP of een gewoon beheerdersaccount zoals `admin@tenant.onmicrosoft.com`) gebeurt buiten deze map. Een bestaande Graph-sessie voor de doeltenant wordt hergebruikt, anders meldt het script aan met `Connect-MgGraph` en aan het eind af. `-TenantId` is standaard `$global:cid` / `$env:M365_CUSTOMER_TENANTID`. `-AppOnly`, `-ClientId` en `-CertificateThumbprint` zijn verwijderd: alleen delegated aanmelden, geen app-registratie of certificaat |
+| Geverifieerd: syntaxcontrole; een volledige run tegen gemockte Graph-cmdlets - met een bestaande sessie (preview: hergebruikt, geen aan- of afmelden) en zonder (`-Apply`: interactief aanmelden bij de `$global:cid`-tenant met `Group.ReadWrite.All`/`User.Read.All`, groep aangemaakt, lid toegevoegd en verwijderd, printers.json geschreven met de SID's en de bestaande `manage`-regel behouden, aan het eind afgemeld). **Niet** geverifieerd op een live tenant |
+### 2026-10-27 (9)
+| Wijziging |
+|--------|
+| [`Update-TeamsClient.ps1`](scripts/Device/Update-TeamsClient.ps1): nieuwe `-ClearOrphanedWebRtcRegistration` (standaard uit, NinjaOne-variabele `clearOrphanedWebRtcRegistration`). Op de sessiehost uit item (8) vond de nieuwe poging ook geen gecachte kopie van WebRTC Redirector 1.33.2302.07001, dus niets ondersteunds kon hem verwijderen en 1.56.2603.20001 kon er niet in. De schakelaar stopt en verwijdert de dienst `RDWebRTCSvc` en wist de Windows Installer-registratie van het product, waarna de nieuwe MSI schoon installeert. Het opruimen van de registratie dat de vergaderinvoegtoepassing al had, is nu de gedeelde `Remove-MsiProductRegistration` |
+| Geverifieerd: syntaxcontrole; dienstnaam, installatiemap en custom actions gelezen uit de MSI van 1.56.2603.20001 (één dienst, één exe, niets dat het oude product nodig heeft); `ShouldProcess` vanuit de hulpfunctie respecteert `-WhatIf`. **Niet** geverifieerd op de getroffen sessiehost: het opruimen en de installatie daarna |
+
+### 2026-10-27 (8)
+| Wijziging |
+|--------|
+| [`Update-TeamsClient.ps1`](scripts/Device/Update-TeamsClient.ps1): het vervangen van de WebRTC Redirector breekt niet langer de hele run af als de oude versie niet weg kan. Een host die 1.33.2302.07001 naar 1.56.2603.20001 bracht kreeg `1612` (installatiebron niet beschikbaar) van `msiexec /x`, en de `throw` nam de Teams-update mee. De verwijdering probeert `1612` nu opnieuw vanuit de gecachte kopie van Windows Installer onder `C:\Windows\Installer`, zoals de vergaderinvoegtoepassing al deed (gedeeld in `Invoke-MsiUninstall`, ook gebruikt door `-RemoveWebRtcRedirector`); lukt dat ook niet, dan blijft de oude redirector staan, wordt de nieuwe overgeslagen, loopt de run door en meldt de verificatie het met exitcode 1 |
+| Commentaar rechtgezet dat zei dat de redirector-MSI zijn ProductCode houdt: 1.56.2603.20001 heeft een nieuwe ProductCode en een Upgrade-tabel van 0.1 tot zichzelf (gelezen uit de gedownloade MSI), maar zijn `RemoveExistingProducts` heeft de oude gecachte MSI net zo goed nodig, dus eerst verwijderen blijft de controle |
+| Geverifieerd: syntaxcontrole; ProductCode, UpgradeCode en Upgrade-tabel van de huidige MSI gelezen op deze machine. **Niet** geverifieerd op de getroffen sessiehost: of de gecachte kopie van 1.33 er nog is en de nieuwe poging slaagt |
+
+### 2026-10-27 (7)
+| Wijziging |
+|--------|
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1) `-AdWriteback`: voor een hybride omgeving waarin de groepen in Entra ID beheerd worden. De cloudgroepen komen via Entra Cloud Sync in AD, en de AD-kopie - niet de cloud-SID - is wat een AD-aanmelding bevat, dus die kopie gaat in `printers.json`. Cloud Sync geeft haar een CN met achtervoegsel en, zonder mapping, een willekeurige `sAMAccountName`, dus ze wordt gevonden op `displayName` en `msDS-ExternalDirectoryObjectId` (een groep met dezelfde naam van een ander object wordt nooit genomen), geschreven als `DOMEIN\<sAMAccountName>`, en gecontroleerd op leden: Cloud Sync schrijft on-premises leden alleen met `Provision membership to on-premises users` aan, en dat staat standaard uit. Een groep die nog niet teruggeschreven is wordt gemeld en blijft uit de JSON tot een volgende run. De readme somt de Cloud Sync-instellingen op die dit nodig heeft. Het menu vraagt ernaar |
+| Geverifieerd: syntaxcontrole; een losse kopie op PowerShell 7 met Graph en AD nagebootst tegen de echte matrix en export - één kopie gevonden met een leesbare naam, één met een willekeurige naam en zonder leden (gewaarschuwd), een bedrieger met dezelfde naam genegeerd, 17 niet-teruggeschreven groepen gemeld en uit de JSON gelaten, de JSON geschreven voor de twee en door de validatie van Install-Printer; `-AdWriteback` met `-Directory AD` geweigerd; gewone AD-modus opnieuw gedraaid. **Niet** geverifieerd tegen een echte tenant, een echt domein of een echte Cloud Sync-configuratie |
+
+### 2026-10-27 (6)
+| Wijziging |
+|--------|
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1) werkt ook los gekopieerd, naast een printerexport: `-Directory Entra` dot-sourcete `Connect-M365.ps1` volgens de mappenstructuur van de repository en stopte daarbuiten. Zonder dat hulpbestand meldt het nu rechtstreeks aan met `Connect-MgGraph` (`-TenantId`, of app-only met `-ClientId`/`-CertificateThumbprint`) |
+| Geverifieerd: syntaxcontrole; een losse kopie in een lege map met Graph nagebootst op PowerShell 7 - meldt aan, noemt de tenant, meldt af. **Niet** geverifieerd tegen een echte tenant |
+
+### 2026-10-27 (5)
+| Wijziging |
+|--------|
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1) maakt de groepen ook in **Active Directory** aan (`-Directory AD`, met `-OU`), zodat afdrukken in een hybride omgeving via groepen kan lopen. Daar melden gebruikers aan met hun AD-account en bevat het token alleen AD-groepen, dus de Entra ID-groepen die het tot nu toe maakte zouden iedereen van de wachtrijen hebben buitengesloten. In AD-modus komen de groepen in `printers.json` als `DOMEIN\SG-U-PRINTM-...`, aangemaakt in een OU die Entra Connect synchroniseert zodat ze ook in Entra ID bestaan; het draait in Windows PowerShell 5.1 op een domain-joined machine met RSAT, gebruikt overal de PDC-emulator zodat een nieuwe groep er is wanneer de leden worden toegevoegd, weigert groepsnamen boven de 64 tekens van AD, en schrijft een groep pas in de JSON als hij bestaat - anders weigert Install-Printer de wachtrij aan te maken. Gebruikers mogen ook als `DOMEIN\account` opgegeven worden. Het menu vraagt AD of Entra |
+| Geverifieerd: syntaxcontrole; Windows PowerShell 5.1 met de AD-cmdlets nagebootst tegen de echte matrix van 19 x 12 en de echte export - voorbeeld, `-Apply` zonder `-OU` dat stopt voor er iets verandert, `-Apply` met een OU dat 19 groepen aanmaakt en de leden toevoegt, een bestaande groep met een niet-aangevinkt lid met rust gelaten, en de JSON geschreven met `BVLBVBA\SG-U-PRINTM-...` per wachtrij en met behoud van `manage`-vermeldingen; die JSON komt door de validatie van Install-Printer. Entra-modus opnieuw gedraaid met Graph nagebootst op PowerShell 7, en met een duidelijke melding geweigerd op 5.1. **Niet** geverifieerd tegen een echt domein |
+### 2026-10-27 (4)
+| Wijziging |
+|--------|
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1) noemt de tenant voor het iets doet, en `-Apply` vraagt bevestiging voor het daar groepen aanmaakt. Zonder `-TenantId` nam het zonder iets te zeggen de Graph-sessie die het venster al had - vaak de eigen partnertenant - zodat twintig groepen in de verkeerde directory konden belanden. Het waarschuwt ook als de gebruikers uit de matrix vanuit Active Directory gesynchroniseerd worden: hun aanmelding op een domain-joined of hybrid-joined machine bevat alleen AD-groepen, dus een cloudgroep als printerrecht zou hen buitensluiten. Het menu vraagt de tenant |
+| Geverifieerd: syntaxcontrole; met Graph nagebootst, de tenantregel, de vraag beantwoord met "n" die de run stopt voor er een groep is, en de hybride-waarschuwing met en zonder `-ConfigPath`. **Niet** geverifieerd tegen een echte tenant |
+### 2026-10-27 (3)
+| Wijziging |
+|--------|
+| [`Export-Printer.ps1`](scripts/Device/Printer/Export-Printer.ps1) neemt printers op een poortmonitor van de fabrikant mee. Een echte export van 15 wachtrijen liet een Epson SC-T3100M achter - en daarmee zijn driver - omdat die aan een `EpsonNet Print Port (IPP)` met de naam `10.1.50.235:` hangt, die geen adresveld heeft dat Windows' TCP/IP-poortlezer kent en alleen bestaat waar de software van Epson geïnstalleerd is. Als de naam van zo'n poort een IPv4-adres of een http(s)-URL bevat, wordt de printer nu geëxporteerd als Standard TCP/IP-poort (RAW 9100) naar dat adres, met zijn driver, afdrukstandaarden, lade en rechten, een waarschuwing in de uitvoer en een notitie in zijn `description`; `inventory.json` legt `convertedFrom` vast. Lokale, fax- en andere poorten zonder adres in de naam blijven buiten de export |
+| Geverifieerd: syntaxcontrole; de adresherkenning op elf poortnamen (IPv4 met dubbele punt erachter, `IP_<adres>_1`, http- en https-URL's, en `nul:`, `PORTPROMPT:`, `LPT1:`, WSD, `999.1.1.1:`, vijf octetten terecht geweigerd); een export onder Windows PowerShell 5.1 met de AnyDesk-printer van deze machine op een nagebootste `EpsonNet Print Port (IPP)` `10.1.50.235:` - geëxporteerd met driver, standaarden en ACL, en de resulterende `printers.json` komt door de validatie en drivercontroles van Install-Printer. **Niet** geverifieerd: de echte Epson-wachtrij, en afdrukken naar een SC-T3100M via RAW 9100 |
+### 2026-10-27 (2)
+| Wijziging |
+|--------|
+| **Nieuw [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1)**: één Entra ID-beveiligingsgroep per printer (`SG-U-PRINTM-<printer>`, zonder spaties) vanuit een printer x gebruiker-matrix zoals gekopieerd uit Excel, met de aangevinkte gebruikers toegevoegd (op weergavenaam of UPN; dubbelzinnige of onbekende namen gemeld, niet geraden). Met `-ConfigPath` schrijft het de SID van de groep (`S-1-12-1-...`, berekend uit de object-id) in de `permissions` van die printer in `printers.json`, met behoud van `manage`-vermeldingen en vervanging van `Everyone`. Standaard een voorbeeld, `-Apply` om te wijzigen. De readme zegt wanneer een Entra ID-groep in een printer-ACL werkt (Entra ID-aanmelding op een Entra-joined apparaat) en wanneer hij iedereen buitensluit (AD-aanmelding). Menu `N` → `3` |
+| Geverifieerd: syntaxcontrole; op PowerShell 7 met de Graph-cmdlets nagebootst, een matrix van 19 printers x 12 gebruikers: kopregel zonder de cel linksboven, terugval voor `Naam (AFDELING)`, een dubbelzinnige naam gemeld, een bestaande groep met een niet-aangevinkt lid met rust gelaten, voorbeeld en apply, de JSON geschreven met back-up en met behoud van de manage-vermelding; de SID-omrekening met de hand nagerekend tegen de GUID-bytes; de geschreven JSON komt door Install-Printers `Test-Configuration`. **Niet** geverifieerd: een run tegen een echte tenant, en een printer-ACL met een Entra ID-groep op een Entra-joined host |
+### 2026-10-27
+| Wijziging |
+|--------|
+| **Nieuw [`Export-Printer.ps1`](scripts/Device/Printer/Export-Printer.ps1)**, het omgekeerde van `Install-Printer.ps1`: leest de printers van een machine en schrijft één zip naar `C:\Temp` met `printers.json` (de printers en hun instellingen in het eigen formaat van Install-Printer - driver, adres, poort, LPR/SNMP, locatie, opmerking, delen, dubbelzijdig, kleur, papierformaat, standaardlade, rechten - elke driver als `"type": "path"`-bron die naar de zip wijst), de driverpakketten gekopieerd uit de driver store, het volledige standaard printticket per printer, en een `inventory.json` met de printers die de JSON niet kan beschrijven (WSD, USB, PDF, fax, printserververbindingen) en waarom. Inbox-drivers worden niet gekopieerd; rechten alleen als ze afwijken van de Windows-standaard, een Entra ID-principal als SID. `-PrintBrm` voegt de eigen `.printerExport` van Windows toe. Gedocumenteerd in de [Printer-readme](scripts/Device/Printer/readme.nl.md#export-printerps1) |
+| [`menu.ps1`](menu.ps1): toets `N` is nu een printer-submenu - `1` Install-Printer, `2` Export-Printer - omdat elke letter in het hoofdmenu bezet was |
+| Geverifieerd: syntaxcontrole; op Windows PowerShell 5.1 en PowerShell 7 een run op deze laptop (geen TCP/IP-printers: alle vijf komen in `inventory.json` met de reden) en een run met de poort van de AnyDesk-printer nagebootst als TCP/IP-poort - echt driverpakket gekopieerd uit de driver store, echte lade, afdrukstandaarden en ACL; de resulterende `printers.json` komt zonder problemen door Install-Printers eigen `Test-Configuration`, en `Find-DriverInf` en `Test-DriverCatalog` vinden de INF in de geëxporteerde map en accepteren de catalogushandtekening. **Niet** geverifieerd: een export van echte TCP/IP-printers, `-PrintBrm`, en een Install-Printer-run vanuit een geëxporteerde zip op een tweede machine |
 ### 2026-10-21
 | Wijziging |
 |-----------|

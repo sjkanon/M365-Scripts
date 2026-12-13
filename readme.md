@@ -1,4 +1,4 @@
-﻿**English** · [Nederlands](readme.nl.md) · [Français](readme.fr.md)
+**English** · [Nederlands](readme.nl.md) · [Français](readme.fr.md)
 
 # M365-Scripts
 
@@ -38,7 +38,7 @@ Every workload has its own folder under [`scripts/`](scripts/readme.md), and eve
 
 | Folder | Description |
 |--------|-------------|
-| [`ActiveDirectory/`](scripts/ActiveDirectory/readme.md) | On-prem AD DS monitoring (account lockout watcher) — targets a DC/file server directly, not Entra ID |
+| [`ActiveDirectory/`](scripts/ActiveDirectory/readme.md) | On-prem AD DS monitoring (account lockout watcher, GPO inventory) — targets a DC/file server directly, not Entra ID |
 | [`Azure/`](scripts/Azure/readme.md) | Azure IaaS VM management (disk controller conversion) — targets Azure directly via `Az`, not the M365 tenant |
 | [`Entra/`](scripts/Entra/readme.md) | User lifecycle, manager assignment, license reporting, Conditional Access baseline, temporary CA windows, TAP codes, M365 Group audit (Microsoft Graph) |
 | [`Exchange/`](scripts/Exchange/readme.md) | Calendar migration/permissions, distribution groups, mailbox/calendar/DKIM/forwarding audits |
@@ -46,7 +46,7 @@ Every workload has its own folder under [`scripts/`](scripts/readme.md), and eve
 | [`Intune/`](scripts/Intune/readme.md) | Autopilot enrollment, iOS compliance policy updater, corporate wallpaper/lockscreen deployment |
 | [`SharePoint/`](scripts/SharePoint/readme.md) | SharePoint Online / OneDrive content operations — recycle bin restore per site or tenant-wide (PnP PowerShell, auto app registration), and where a file went: renamed, moved or deleted (audit log) |
 | [`Reporting/`](scripts/Reporting/readme.md) | Computer last-logon report, SharePoint storage report, monthly licensing report |
-| [`Device/`](scripts/Device/readme.md) | Windows endpoint maintenance — activation, cleanup, temp files, time sync, audio, OpenVPN diagnostics, Azure/AVD temp disk + pagefile, printer drivers + printers from a JSON file |
+| [`Device/`](scripts/Device/readme.md) | Windows endpoint maintenance — activation, cleanup, temp files, time sync, audio, OpenVPN diagnostics, Azure/AVD temp disk + pagefile, printer drivers + printers from a JSON file, and their export to a zip |
 | [`Linux/`](scripts/Linux/readme.md) | Linux servers (Debian/Ubuntu, 3CX Phone System) — bash disk cleanup: packages, journal, logs, temp, user caches, Docker, 3CX logs and backups |
 | [`Network/`](scripts/Network/readme.md) | TCP port checks, auth/network diagnostics, file I/O stress testing |
 | [`RDS/`](scripts/RDS/readme.md) | RDP / RD Web Access login diagnostics, live session monitoring, FSLogix profile diagnostics and disk shrinking, session host image preparation (Teams, Outlook, Copilot) |
@@ -194,7 +194,9 @@ The launcher ([`menu.ps1`](menu.ps1)) covers all tools in this repo. Press a key
 | `J` | Device | [Update-SessionHostImage](scripts/RDS/Update-SessionHostImage.ps1) — prepare a multi-session image / AVD hosts for Teams, Outlook and Copilot with FSLogix |
 | `Y` | Device | [Watch-M365Apps](scripts/RDS/Watch-M365Apps.ps1) — watchdog: test Teams, Outlook, Copilot, Snipping Tool and Photos with the IT accounts, repair, report to n8n |
 | `Q` | Device | [Get-M365AppsLog](scripts/RDS/Get-M365AppsLog.ps1) — collect what happened with Teams, Outlook, Copilot, Snipping Tool and Photos per user, and what the watchdog did |
-| `N` | Device | [Install-Printer](scripts/Device/Printer/Install-Printer.ps1) — install printer drivers (from GitHub) and printers from a JSON file |
+| `+` | Device | [Repair-M365AppsHost](scripts/RDS/Repair-M365AppsHost.ps1) — repair and test Teams, Outlook and Photos on this session host in one go, and say whether it needs a restart |
+| `=` | Device | [Install-M365AppsWatchdog](scripts/RDS/Install-M365AppsWatchdog.ps1) — install or update the watchdog on session hosts from this checkout, keeping their settings |
+| `N` | Device | Printers — [Install-Printer](scripts/Device/Printer/Install-Printer.ps1) (drivers from GitHub + printers from a JSON file) or [Export-Printer](scripts/Device/Printer/Export-Printer.ps1) (this machine's printers, settings and drivers to a zip) or [New-PrinterGroup](scripts/Device/Printer/New-PrinterGroup.ps1) (one AD or Entra ID group per printer) |
 | `9` / `F9` | Startup | [Install-Modules](scripts/Startup/Install-Modules.ps1) |
 | `U` | Startup | [Update-Modules](scripts/Startup/Update-Modules.ps1) — check/update the required modules, optionally every other installed module too |
 | `Z` | Startup | [Test-RequiredModules](scripts/Startup/Test-RequiredModules.ps1) — modules scripts load that `RequiredModules.psd1` does not list |
@@ -366,6 +368,10 @@ Content operations on SharePoint Online sites and OneDrive via PnP PowerShell.
 
 **[Set-SharePointFolderAccess.ps1](scripts/SharePoint/Set-SharePointFolderAccess.ps1)** — "people may only reach their own subfolder": one JSON config names the owners, the subfolders of a folder and who belongs in each. It creates an Entra security group per subfolder plus an Owners group (Full Control everywhere; the owners own every group, so the team leads manage membership themselves in My Groups), creates missing folders and optional personal folders per person, gives each group read/write on its subfolder and Read on the parent, locks anything else in the parent to the owners, and removes everyone else - Members, Visitors, old grants, sharing links. Reports by default, changes with `-Apply`, reads the result back and writes a CSV.
 
+#### OneDrive Shortcut to a Folder
+
+**[Add-OneDriveShortcut.ps1](scripts/SharePoint/Add-OneDriveShortcut.ps1)** — "Add shortcut to My files" for a list of users at once: a shortcut to one SharePoint folder in the root of each user's OneDrive, users from UPNs, a CSV or an Entra group. Signs in delegated, works through a temporary App Registration with only the permissions the run needs and deletes it again. Reports by default, creates with `-Apply`, skips who already has one.
+
 #### Recycle Bin Restore
 
 Restore deleted files and folders from a site or OneDrive recycle bin — dry-run by default, `-Apply` to actually restore.
@@ -458,6 +464,10 @@ Audit and diagnostic scripts, organised by workload. Self-connecting where appli
   - Event log analysis: failed logons (4625), lockouts (4740), Kerberos failures (4771), session disconnect reasons (20/40)
   - Timestamped log file saved to `C:\Temp\`; `-IncludeEventLogs` for event analysis
 
+- Outlook baseline GPO ([`New-OutlookBaselineGPO.ps1`](scripts/RDS/New-OutlookBaselineGPO.ps1)) — creates or updates one user GPO for classic Outlook on session hosts: shared mailboxes online, AutoDiscover straight to Microsoft 365, no new Outlook migration, no hardware acceleration; `-WhatIf`, lists conflicting GPOs
+
+- Shared mailboxes not updating in classic Outlook ([`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/Test-OutlookSharedMailboxes.ps1)) — per logged-on user on a session host: cached-mode policy (`CacheOthersMail`), AutoDiscover overrides, OST age and free space in the FSLogix container, Office build, Outlook/FSLogix events; read only, CSV + hints
+
 - Real-time RDS monitor ([`Watch-RDSLive.ps1`](scripts/RDS/Watch-RDSLive.ps1)) — polls event logs every N seconds and streams new events to console + log file:
   - Session events: logon (21), reconnect (22/25), logoff (23), disconnect (24), logon failed (20), disconnect reason (40) with human-readable reason codes
   - Security: failed RDP logons (4625 type 10), account lockouts (4740)
@@ -484,6 +494,8 @@ Audit and diagnostic scripts, organised by workload. Self-connecting where appli
   - Reports every crash and hang of the three apps on the host (Application Error 1000 / Application Hang 1002), customers' included, grouped per app, module and exception code
 
 - App log collector ([`Get-M365AppsLog.ps1`](scripts/RDS/Get-M365AppsLog.ps1)) — read only, after a complaint: per user what is registered and running, the AppX/AppReadiness/FSLogix events, registry and logs, and the watchdog's task, state and logs — set against what the watchdog would conclude, with its blind spots (e.g. the unified Copilot app); one zip
+- Host repair in one go ([`Repair-M365AppsHost.ps1`](scripts/RDS/Repair-M365AppsHost.ps1)) — on a host with the watchdog: FSLogix `InstallAppxPackages = 0` (backed up), the package store and Teams / Outlook at the newest build, a watchdog run as the test, a before/after per app and user, and whether a restart is due (`-Restart` when nobody is signed in)
+- Watchdog installer ([`Install-M365AppsWatchdog.ps1`](scripts/RDS/Install-M365AppsWatchdog.ps1)) — installs or updates the watchdog, its helpers and `Repair-M365AppsHost.ps1` on one host or the pool over remoting, keeping each host's webhook and settings, files checked by SHA-256; optionally a check or repair per host after it
 
 ---
 
@@ -631,6 +643,8 @@ Two scripts that keep the ephemeral temp disk (`D:`) of an Azure VM or AVD sessi
 
 | Script | Doel |
 |---|---|
+| [`Export-Printer.ps1`](scripts/Device/Printer/Export-Printer.ps1) | Export the printers of a machine - settings as a JSON file, drivers, full print tickets - to one zip in `C:\Temp`, ready for `Install-Printer.ps1` |
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1) | One AD or Entra ID security group per printer (`SG-U-PRINTM-<printer>`) from a printer x user matrix, and the group SIDs into `printers.json` as permissions |
 | [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1) | Install printer drivers (downloaded from GitHub) and printers as described in a JSON file |
 
 - One JSON says which drivers exist, where each is downloaded from — a GitHub release asset, a folder in a GitHub repository, any https URL or a share — and which TCP/IP printers use them. `-Printer` picks a subset
@@ -838,7 +852,9 @@ Every folder has its own [`readme.md`](readme.md) — this tree is a map; follow
     │   │   └── <a href="scripts/Device/DriveMapping/New-CloudDriveMapping.ps1">New-CloudDriveMapping.ps1</a>   ← map SharePoint/OneDrive libraries to drive letters (WebDAV)
     │   ├── <a href="scripts/Device/Printer/readme.md">Printer/</a>
     │   │   ├── <a href="scripts/Device/Printer/readme.md">readme.md</a>
+    │   │   ├── <a href="scripts/Device/Printer/Export-Printer.ps1">Export-Printer.ps1</a>             ← this machine's printers, settings (JSON) and drivers to a zip
     │   │   ├── <a href="scripts/Device/Printer/Install-Printer.ps1">Install-Printer.ps1</a>            ← printer drivers (from GitHub) + printers from a JSON file
+    │   │   ├── <a href="scripts/Device/Printer/New-PrinterGroup.ps1">New-PrinterGroup.ps1</a>           ← one AD or Entra ID group per printer from a printer x user matrix
     │   │   └── <a href="scripts/Device/Printer/printers.example.json">printers.example.json</a>          ← every field and every driver source
     │   ├── <a href="scripts/Device/TempDisk/readme.md">TempDisk/</a>
     │   │   ├── <a href="scripts/Device/TempDisk/readme.md">readme.md</a>
@@ -864,7 +880,11 @@ Every folder has its own [`readme.md`](readme.md) — this tree is a map; follow
     │   ├── <a href="scripts/RDS/readme.md">readme.md</a>
     │   ├── <a href="scripts/RDS/Get-FSlogix-errors.ps1">Get-FSlogix-errors.ps1</a>            ← FSLogix / Azure Files profile diagnostics
     │   ├── <a href="scripts/RDS/Get-M365AppsLog.ps1">Get-M365AppsLog.ps1</a>               ← log collector: apps per user vs. the watchdog
+    │   ├── <a href="scripts/RDS/Install-M365AppsWatchdog.ps1">Install-M365AppsWatchdog.ps1</a>      ← install/update the watchdog on the pool, settings kept
     │   ├── <a href="scripts/RDS/Invoke-FSLogixShrink.ps1">Invoke-FSLogixShrink.ps1</a>          ← shrink FSLogix profile disks, check compaction
+    │   ├── <a href="scripts/RDS/New-OutlookBaselineGPO.ps1">New-OutlookBaselineGPO.ps1</a>        ← user GPO: Outlook baseline for session hosts
+    │   ├── <a href="scripts/RDS/Repair-M365AppsHost.ps1">Repair-M365AppsHost.ps1</a>           ← repair + test the M365 apps on a host, restart verdict
+    │   ├── <a href="scripts/RDS/Test-OutlookSharedMailboxes.ps1">Test-OutlookSharedMailboxes.ps1</a>   ← shared mailboxes stuck in classic Outlook
     │   ├── <a href="scripts/RDS/Test-RDSDiagnostics.ps1">Test-RDSDiagnostics.ps1</a>           ← RDP/RDWeb login failure diagnostics
     │   ├── <a href="scripts/RDS/Update-SessionHostImage.ps1">Update-SessionHostImage.ps1</a>       ← Teams / Outlook / Copilot fit for FSLogix on the image
     │   ├── <a href="scripts/RDS/Watch-M365Apps.ps1">Watch-M365Apps.ps1</a>                ← watchdog: Teams / Outlook / Copilot, repair, n8n
@@ -1011,6 +1031,202 @@ These scripts are provided as-is. Always test in a non-production environment be
 
 > Note: Older entries can reference historical folder names such as [`Custom Scripts/`](scripts/Custom%20Scripts/readme.md) and `Testing Scripts/`. These path names reflect the repository structure at the time of that change.
 
+### 2026-12-10
+| Change |
+|--------|
+| [`Watch-M365Apps.ps1`](scripts/RDS/readme.md#watch-m365appsps1): a user on a Photos or Snipping Tool build **older than the host provisions** is now a finding (`OldBuild`), for customers too, and is moved onto the provisioned build in their session (from its own manifest, only while the app is closed, with a cooldown of its own). Before, nothing saw it: on LEM-AVD-4 one user on Photos 2026.11080 (provisioned: 2608.1401) made every registration of Photos fail for four other users at once (`0x80073CF9` / `0x80070490`), and each run re-registered those four for nothing and reported `repair-failed` |
+| Same script: a failed registration that left the user registered and Ok on the current build is no longer re-registered; `OldBuild` does not trigger a host repair; a user repair skipped for the cooldown is shown on screen; the old Photos executable (`Microsoft.Photos.exe`) counts as Photos running |
+| Verified: syntax check only. Not yet run on a session host |
+| Follow-up the same day: the first run on LEM-AVD-4 aborted in the user check (`The property 'Version' cannot be found`) - the `OldBuild` check read `.Version` directly under `Set-StrictMode`, while not every package object Windows returns for another user has it. Now read through `Get-PropertyValue`, as `Status` and `InstallLocation` already were; a package without a version is not judged on its build. Verified: syntax check |
+### 2026-12-02 (4)
+| Change |
+|--------|
+| [`New-OutlookBaselineGPO.ps1`](scripts/RDS/readme.md#new-outlookbaselinegpops1), conflict check: it searched every GPO report for the plain text of each value name, and `Enable` matches `<Enabled>` in every report, so every GPO in the domain was reported as a conflict. Value names now match as whole words, and `Enable`, `SyncWindowSetting`, `DownloadSharedFolders` and `DownloadPublicFolderFavorites` also on their key path or ADMX policy name |
+| Verified: on the customer domain the first run listed all 13 GPOs; the new patterns tested against sample report text (generic `<Enabled>` no hit, extra registry setting and ADMX name hit). Not yet re-run on the domain |
+### 2026-12-02 (3)
+| Change |
+|--------|
+| New [`New-OutlookBaselineGPO.ps1`](scripts/RDS/readme.md#new-outlookbaselinegpops1): creates or updates one user GPO with a classic Outlook baseline for session hosts - cached mode with a sync window, shared mailboxes/folders online (`CacheOthersMail`/`DownloadSharedFolders` = 0), no new Outlook migration, `ExcludeExplicitO365Endpoint` deleted, `ExcludeScpLookup` and `ExcludeLastKnownGoodUrl` set, new Outlook toggle hidden, Office hardware acceleration off. Idempotent, `-WhatIf`, lists other GPOs that set the same values. Lesson from shared mailboxes that stopped updating after the Microsoft outage of 12-13 Nov 2026 |
+| Verified: syntax check only. Not yet run against a domain; the GPP Delete action needs checking in GPMC after the first run |
+### 2026-12-02 (2)
+| Change |
+|--------|
+| New [`Export-GPOInventory.ps1`](scripts/ActiveDirectory/readme.md#export-gpoinventoryps1): read-only export of every GPO - overview CSV (status, dates, links, WMI filter, unlinked), settings CSV (Administrative Templates, GPP registry items with action, other extensions), HTML per GPO and combined, optional RSoP for one user on one server, and `-Search` to find which GPO contains a value. `GroupPolicy` added to `NotManaged` in RequiredModules.psd1 (RSAT) |
+| Verified: syntax check only. Not yet run against a domain |
+### 2026-12-02
+| Change |
+|--------|
+| New [`Test-OutlookSharedMailboxes.ps1`](scripts/RDS/readme.md#test-outlooksharedmailboxesps1): read-only check on a session host for shared mailboxes that stop updating in classic Outlook - per logged-on user the cached-mode policy (`CacheOthersMail`), AutoDiscover overrides, OST age and free space on its volume (FSLogix container full), Office build and Outlook/FSLogix events, with hints. Added to the menu (key `-`) |
+| Verified: syntax check only. Not yet run on a session host |
+### 2026-12-01
+| Change |
+|--------|
+| [`Remove-PhishingMessage.ps1`](scripts/Exchange/readme.md#remove-phishingmessageps1), Purview engine: the Security & Compliance connect passed `-DelegatedOrganization` whenever `-TenantId` was given, also outside GDAP. That is the partner route; without a GDAP relationship the service answers with an HTML error page and `Connect-IPPSSession` fails with `Unexpected character encountered while parsing value: <` - after the temporary Graph app had already been created and removed. Now only under GDAP, the same rule `Connect-M365Exchange` follows |
+| Verified: syntax check only. Not yet re-run against the tenant where it failed |
+### 2026-11-17
+| Change |
+|--------|
+| New [`Add-OneDriveShortcut.ps1`](scripts/SharePoint/readme.md#add-onedriveshortcutps1): puts a shortcut to one SharePoint folder in the OneDrive of a list of users (UPNs, CSV or Entra group) - what "Add shortcut to My files" does, for many people at once. Sign-in like the other SharePoint scripts: delegated as admin, a temporary App Registration with only the Graph permissions the run needs (`Files.Read.All` for a report, `Files.ReadWrite.All` with `-Apply`), deleted at the end. Reports by default, creates with `-Apply`, skips a user who already has a shortcut to the folder |
+| Verified: syntax check only. Not yet run against a tenant - run `-Apply` for one user first and check the shortcut in their OneDrive |
+### 2026-11-03 (11)
+| Change |
+|--------|
+| New [`Save-StoreAppPackage.ps1`](scripts/RDS/Save-StoreAppPackage.ps1): Photos and Snipping Tool as complete, Microsoft-signed package files - the newest bundle and the frameworks it needs - from Microsoft's delivery service, anonymously: no Store app, winget or sign-in. Each file is checked for size, the SHA-256 Microsoft publishes and a valid Microsoft signature, into `C:\IT\AppWatchdog\Packages`. [`Repair-M365AppsHost.ps1`](scripts/RDS/Repair-M365AppsHost.ps1) provisions from there when an app is not provisioned or the folder holds a newer build; the installer installs it and fetches with `-Then Repair -FetchPackages` |
+| No more provisioning from an installed folder and no more removal for all users: `Add-AppxProvisionedPackage -FolderPath` refuses a WindowsApps folder ("No applicable main package was found"), so `-FromHost` never provisioned - Snipping Tool stayed unprovisioned on LEM-AVD-4 - and `Remove-AppxPackage -AllUsers` of the half Photos 11090 took Photos and Snipping Tool off LEM-AVD-6's provisioning. Older builds are removed per user only; the watchdog provisions only from package files |
+| Verified: in Windows PowerShell 5.1 the download of Snipping Tool 2022.2608.41 (823 MB) and Photos 2026.11090.22001 (1.1 GB) with their frameworks, every file's size, SHA-256 and signature matching; the step 3 decision against mocked folders; the paste block's GitHub download and hash checks. Provisioning from the files not yet run on a session host |
+### 2026-11-03 (10)
+| Change |
+|--------|
+| [`Repair-M365AppsHost.ps1`](scripts/RDS/readme.md#repair-m365appshostps1) and [`Install-M365AppsWatchdog.ps1`](scripts/RDS/readme.md#install-m365appswatchdogps1) get `-StoreLatest`: Photos and Snipping Tool at the current Microsoft Store build, provisioned complete (bundle, frameworks, license) and registered for everyone signed in - one paste block per host does it for everyone. Cause on LEM-AVD-6: when itce.test signed in, every signed-in user was moved onto Store builds Photos 2026.11090 and Snipping Tool 11.2608 whose bundle was gone, and each registration failed with `0x80070490`; moving them back to the provisioned build only lasted until the next sign-in. Provisioned complete from the Store, the builds register again |
+| Verified: on LEM-AVD-6 by hand (`Repair-AppxPackageStore.ps1 -Name snippingtool,photos -Provision`, then `Repair-M365AppsHost.ps1`) - Photos and Snipping Tool work again. Syntax check; in Windows PowerShell 5.1 the step 3 split with and without `-StoreLatest`. The switch itself not yet run on a session host |
+### 2026-11-03 (9)
+| Change |
+|--------|
+| [`Repair-M365AppsHost.ps1`](scripts/RDS/readme.md#repair-m365appshostps1) puts every app on one build, the newest: Photos and Snipping Tool are provisioned from the newest build on the host when it is newer than the provisioned one, signed-in users are moved onto the provisioned build (also from an older one), and a new step 3c removes every older build of Teams, Outlook, Photos and Snipping Tool - for signed-off users and as older provisioned copies - leaving only a build someone signed in is still on. Cause found on LEM-AVD-6: each registration of new Outlook made Windows update two signed-off users still on 1.2026.1001.200, failed on them with `0x80070490` and took the registration down, so Outlook would not start for itceadmin; with 1001.200 removed by hand it opened again. Main package is compared with main package: the repair helper's `-RemoveOld` compares with the provisioned entry - the bundle for Snipping Tool - and would remove every build |
+| Verified: on LEM-AVD-6 by hand, removing the older Outlook build and registering 1.2026.1013.100 again for itceadmin - Outlook opens. Syntax check; in Windows PowerShell 5.1 the cleanup against mocked Snipping Tool builds - the provisioned 11.2608 kept although the provisioned entry is bundle 2022.2608, 11.2607 kept for a signed-in user, the signed-off users' 11.2606 removed, the older provisioned bundle 2022.2607 deprovisioned. The script itself not yet run on a session host |
+### 2026-11-03 (8)
+| Change |
+|--------|
+| [`Watch-M365Apps.ps1`](scripts/RDS/readme.md#watch-m365appsps1) no longer starts or closes apps nobody asked for. The launch test started every app of our own account that was not running, every run - in a session someone works in, everything they had closed came back every 30 minutes - and an update closed a running app. Now an app is only opened when they tried to open it themselves in the last 30 minutes and Windows refused, as for a customer: repaired, then opened for them and left open. Nothing else is started, after an update or a repair either, and an open app is never closed for an update. The update step also compared Snipping Tool's main package (11.2607) with the provisioned bundle (2022.2607) and "updated" it to the same build every run; it now compares main package with main package |
+| [`Repair-M365AppsHost.ps1`](scripts/RDS/readme.md#repair-m365appshostps1) starts nothing: an app that is fine is left alone, a repaired one is opened by the watchdog run for whoever tried to open it, and an app that is open is not touched, for our own account either |
+| Verified: syntax check; in Windows PowerShell 5.1 the launch decisions against mocked packages - itceadmin tried to open Outlook: opened and left open; Teams and Photos closed: not started; the next pass starts nothing |
+### 2026-11-03 (7)
+| Change |
+|--------|
+| [`Repair-M365AppsHost.ps1`](scripts/RDS/readme.md#repair-m365appshostps1) repairs Photos and Snipping Tool per user. LEM-AVD-6's diagnose showed the cause: the Microsoft Store had updated them per user (Photos 2026.11090, Snipping Tool 11.2608) to builds whose bundle is not on the host, and every registration of those - by family name, as the watchdog does - fails with `0x80070490` in the deployment engine's "Resolved" state. New: step 2b turns the Store's automatic app updates off (`AutoDownload = 2`, backed up), step 3b checks each signed-in user, repairs in their own session (a newer Store build removed for them only, the provisioned main package registered from its manifest, then every other build on the host), checks again after each attempt, and tests the start for our own account before customers are touched; step 6 sends the run to n8n, which keeps a row per run in a log table |
+| [`Watch-M365Apps.ps1`](scripts/RDS/readme.md#watch-m365appsps1): the launch test works again. As System, `Get-AppxPackageManifest` looked every package up for System, which has none of the apps, so Teams, Outlook and Photos came back as "its manifest names no executable - not started"; the manifest is now read from the package's folder. Photos' only application is `AppListEntry="none"` and was skipped as well. When registering by family name leaves a user without the package, the provisioned main package is registered from its own manifest |
+| Verified: syntax check; in Windows PowerShell 5.1 and PowerShell 7 the app entry for Photos, Snipping Tool, Teams and Outlook from their manifests on this workstation, a command run in a session through a task with its output read back, the version comparison of bundle and main package, and the per-user repair against mocked builds (the newer build removed, the provisioned one registered, a second attempt after a failed check, every generated script parsing). Not yet run on a session host |
+| The block to paste on a host (RDS readme) is pinned to installer `4e6db84`, which installs these scripts at `ef61127` - verified end to end with `-WhatIf`: every SHA-256 matching what GitHub serves |
+### 2026-11-03 (6)
+| Change |
+|--------|
+| [`Install-M365AppsWatchdog.ps1`](scripts/RDS/readme.md#install-m365appswatchdogps1) run on its own installs the scripts at `c331d22` (the five-app `Repair-M365AppsHost.ps1`); the block to paste on a host is pinned to that installer (`4d5c7ee`) and passes `-App Teams,Outlook,Copilot,SnippingTool,Photos`, so every host watches all five - LEM-AVD-6's `config.json` had Snipping Tool left out |
+| Verified: the paste block end to end in Windows PowerShell 5.1 with `-WhatIf` - installer and all four files from GitHub, every SHA-256 matching, the app list arriving as five apps. Not yet run on a session host |
+### 2026-11-03 (5)
+| Change |
+|--------|
+| [`Repair-M365AppsHost.ps1`](scripts/RDS/readme.md#repair-m365appshostps1) checks and repairs all five apps: Copilot is in the before/after (the unified app's version from Edge Update, `copilotapp.exe` on disk, a Start menu entry for all users) and is installed with `Repair-AppxPackageStore -Name copilot -Provision` when it is not on the host; Photos or Snipping Tool that is not provisioned is provisioned again with `-Provision -FromHost` instead of only having its store cleaned. Before, Copilot was left to the watchdog run and a missing Photos or Snipping Tool stayed missing |
+| Verified: syntax check; in Windows PowerShell 5.1 the Copilot reader against the unified app on this workstation (version, path, no all-users Start menu entry - named), the snapshot against mocked AppX data with Photos not provisioned (Photos to `-FromHost`, Snipping Tool store only, no Copilot install). Not yet run on a session host |
+### 2026-11-03 (4)
+| Change |
+|--------|
+| [`Install-M365AppsWatchdog.ps1`](scripts/RDS/readme.md#install-m365appswatchdogps1) runs on its own on a session host: without a checkout next to it, it fetches the watchdog, `Repair-AppxPackageStore.ps1`, `Get-M365AppsLog.ps1` and `Repair-M365AppsHost.ps1` from GitHub at a pinned commit (`e500253`) and refuses any file whose SHA-256 does not match. The RDS readme has the block to paste on a host (or run from the RMM) that downloads the installer itself at a pinned commit and hash, then installs and repairs. Before, the installer needed a checkout, which the hosts do not have |
+| Verified: syntax check; in Windows PowerShell 5.1 and PowerShell 7 the installer copied outside the checkout downloads all four files from GitHub and matches every hash, a wrong pinned hash is refused with nothing installed, the download folder is removed afterwards, and from the checkout the local files are used; the paste block end to end with `-WhatIf`. Not yet run on a session host |
+### 2026-11-03 (3)
+| Change |
+|--------|
+| New [`Install-M365AppsWatchdog.ps1`](scripts/RDS/readme.md#install-m365appswatchdogps1): installs or updates the watchdog, `Repair-AppxPackageStore.ps1`, `Get-M365AppsLog.ps1` and `Repair-M365AppsHost.ps1` from this checkout on one host or the pool over remoting. `Watch-M365Apps.ps1 -Install` does not read the existing `config.json`, so installing again without `-WebhookUrl` lost the webhook; the installer reads each host's config and task interval on the host (the token never leaves it) and passes them on, a parameter given wins. The folder is locked before anything is copied, every file is checked by SHA-256 on the host, the task is verified afterwards, and `-Then Check` / `-Then Repair` (`-Restart`) runs `Repair-M365AppsHost.ps1` host after host. Menu key `=` |
+| Verified: syntax check; in PowerShell 7 and Windows PowerShell 5.1 the install step against a stub `Watch-M365Apps.ps1` and a mocked task - every setting from `config.json` and the task's 45-minute interval passed on, `-Account` replacing only the accounts, a file with another hash refused; `-WhatIf` for the whole run. Not yet run against a session host: remoting, the copy and the real `-Install` are untested |
+### 2026-11-03 (2)
+| Change |
+|--------|
+| New [`Repair-M365AppsHost.ps1`](scripts/RDS/readme.md#repair-m365appshostps1): everything the watchdog keeps reporting on a session host, repaired and tested in one go. A before/after per app (provisioned build, signed-in users that have it, failed registrations in 24 hours), FSLogix `InstallAppxPackages = 0` after a `.reg` backup (the replay behind the daily Outlook `0x80073CF9` / `0x80070490` at sign-in), `Repair-AppxPackageStore.ps1` for Teams / Outlook (`-Latest -Provision`) and Photos / Snipping Tool (store only) with the watchdog task held meanwhile, then the watchdog task itself as the test, and whether a restart is due - with `-Restart` only when nobody is signed in. Menu key `+` |
+| Verified: syntax check; in Windows PowerShell 5.1 the readers on this workstation (signed-in users, FSLogix value, restart signals, event count), and the per-app snapshot against mocked AppX data (newest provisioned build picked, a user without the app named, a `401`/`404` pair counted once, apps outside the watchdog's `config.json` left out). Not yet run on a session host: the repair, the task hold and the watchdog test run are untested |
+### 2026-11-03
+| Change |
+|--------|
+| [`Watch-M365Apps.ps1`](scripts/RDS/readme.md#watch-m365appsps1): a failed package registration is reported once instead of twice. Windows writes AppXDeploymentServer `401` with the generic `0x80073CF9` and `404` with the cause (`0x80070490`) for the same failure; the events were counted per code, so every user showed two `[FAIL]` lines and every report named each failure twice. Now one per user, package and second, under the cause when one of the two names it |
+| [`Watch-M365Apps.ps1`](scripts/RDS/readme.md#watch-m365appsps1): `DismInitialize failed 0xc0040009` from `Get-AppxProvisionedPackage` no longer aborts the run at once - it is asked again up to twice, 15 seconds apart. Seen once in two weeks of logs on a session host; the next run was fine |
+| Verified: syntax check; the event grouping in PowerShell 7 and 5.1 against simulated 401/404 pairs (in either order) and a lone 401 - one finding each, with `0x80070490` where the pair had it. Not yet run on a session host; the DISM retry is not reproduced |
+### 2026-10-30
+| Change |
+|--------|
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): printers are found, changed and removed by their exact name. `Get-Printer -Name` reads a name as a wildcard pattern, so a queue such as `Office [A3]` was never found and was added again (and failed) on every run |
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): `"permissions": []` now means administrators only, as documented. Before, the empty list was unrolled to nothing and read as a missing field, so the ACL was left alone and Everyone could still print |
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): duplex, colour, paper size and tray are read back after setting them. What the driver did not take is reported once and recorded under `HKLM:\SOFTWARE\M365-Scripts\InstallPrinter\RefusedSettings` instead of counting as work on every run, which kept `-CheckOnly` at exit code 2 forever. A new value, another driver or `-Force` tries it again. An unknown `paperSize` is now an error in the JSON check, with the nearest names |
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): the one-run lock is created open to SYSTEM and Administrators, so a run started by hand while an RMM run is busy waits instead of failing with "access denied"; a lock it cannot open is waited out |
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): smaller hardening. pnputil/expand.exe output on stderr no longer aborts the call in Windows PowerShell 5.1 before the exit code is read; an empty or unreadable INF in a vendor package is skipped instead of failing the driver; INF section headers with a comment and `CatalogFile.NTamd64.10.0` / quoted catalog names are understood; driver names with `[ ]` are matched exactly; `portName` may not contain `[ ] * ?`; relative `-WorkingDir`/`-LogPath` are made absolute; `-NonInteractive` never prompts; under `-WhatIf` a hung job is stopped and no "What if" lines appear for working files |
+| Verified: syntax check; in PowerShell 7 and 5.1 the JSON check (`[]` seen as set, unknown `paperSize`, `portName` with brackets), exact-name lookup against the printers on this machine (a bracketed pattern no longer matches), `-Full` still returns the SDDL, the INF parser on a test package with an empty INF, a header comment and a versioned, quoted catalog, a native command writing to stderr (exit code read), and the lock with its ACL (5.1) and without (7). **Not** verified: a real (elevated) install, the read-back of refused settings against a real driver, and two overlapping runs under different accounts |
+### 2026-10-29 (7)
+| Change |
+|--------|
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): fixes from a review of today's changes. An Azure SAS signature no longer ends up in the log, on screen or in the `ConfigPath` registry value (shown as `sig=***`). Drivers, tickets and zips next to a JSON from the GitHub contents API (`api.github.com/.../contents/...`) now download as files instead of their JSON description. `-WhatIf` and `-CheckOnly` unpack a zip config into a temporary folder of their own, so they no longer replace `<WorkingDir>\config` while a real run reads it, and a zip config no longer fails under `-WhatIf`. `-WhatIf -ApplySettings` now shows the ticket step for a new printer. A ticket the driver refuses is marked done, so `-CheckOnly` does not report it as work on every run. A `manage`/`manageDocuments` entry that does not resolve is left out at once instead of after up to 2 minutes of waiting per printer |
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1): `-TenantId` given as a domain now matches an existing Graph session of that tenant, and a session without `Group.ReadWrite.All`/`User.Read.All` is not reused but signed in again with them |
+| Verified: syntax and PSScriptAnalyzer; in PowerShell 7 and 5.1 `-WhatIf` runs (folder and zip config, with `-ApplyPermissions -ApplySettings`) and `-CheckOnly` against a real GitHub URL with the signature masked; the earlier URL/ticket tests; New-PrinterGroup's sign-in with mocked Graph (session reused, same tenant by domain, other tenant, missing scopes, GDAP). **Not** verified: a real (elevated) install, applying a ticket, the GitHub contents API with a token |
+### 2026-10-29 (6)
+| Change |
+|--------|
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): new `-ApplySettings` (NinjaOne `applySettings`) applies each printer's full print ticket - every vendor setting, also those the JSON fields do not cover. The ticket is the printer's new `printTicket` field, or `settings/<printer>.xml` next to the JSON for exports from before that field, fetched like the drivers (disk, share, https with a SAS token). It goes first, the JSON's duplex/color/paper/tray on top. It is applied once per ticket: its SHA256 is kept under `HKLM:\SOFTWARE\M365-Scripts\InstallPrinter\PrintTickets`, so later changes are not overwritten every run. Before, Export-Printer wrote the tickets but nothing applied them |
+| [`Export-Printer.ps1`](scripts/Device/Printer/Export-Printer.ps1): each printer in printers.json gets `"printTicket": "settings/<printer>.xml"` |
+| Verified: syntax check; in PowerShell 7 and 5.1 loading the ticket from the field, from the `settings/` fallback (with a name that has `/` in it), a missing fallback (quietly nothing), a missing given file (warning) and an HTML page instead of a ticket (refused); the URL of a ticket next to a blob JSON keeps the SAS token. **Not** verified: applying a ticket (`Set-PrintConfiguration -PrintTicketXml` needs elevation, this session was not elevated) and a full run |
+### 2026-10-29 (5)
+| Change |
+|--------|
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): `-ConfigPath` takes the printers from anywhere - `printers.json`, a folder holding it, or an Export-Printer zip, on disk, on a share or over https (GitHub raw, an Azure Storage blob with its SAS token, any web server; a URL without a file name is a folder). Relative driver paths resolve against where the JSON is: its folder, or its URL with the SAS token or other query carried over. Before, a relative `path` only worked for a JSON on disk, and an export zip had to be unpacked by hand first |
+| [`Export-Printer.ps1`](scripts/Device/Printer/Export-Printer.ps1): each driver goes into the export as `drivers/<name>.zip` instead of a folder, because a folder cannot be downloaded over https. The unpacked export can now be put in a GitHub repository or storage container and installed from its URL. Driver folders from older exports still work from disk |
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): permissions are opt-in. `-ApplyPermissions` (NinjaOne `applyPermissions`) applies the JSON's `permissions`; without it they are ignored and each queue's ACL is left as it is, so one JSON serves customers with and without print groups. Replaces `-SkipPermissions` from entry (2), which had it the other way round. **Behaviour change**: a deployment that relies on `permissions` must add `-ApplyPermissions` |
+| Verified: syntax check of both scripts; in PowerShell 7 and 5.1 the URL resolution (blob with SAS - token kept, spaces and `\` handled -, GitHub raw, a path with its own query, a folder URL) and `-ConfigPath` as JSON file, folder and export zip (extracted to `<WorkingDir>\config`). **Not** verified: a real download from a blob or GitHub, a full install, and a new export with zipped drivers |
+### 2026-10-29 (4)
+| Change |
+|--------|
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): a `manage` or `manageDocuments` principal that does not resolve is left out with a warning instead of stopping the queue. A printers.json exported before entry (3) can hold the account the queue was created with (`BVLBVBA\itceadmin` as manage); where that account does not exist the queue was not installed at all. Only a `print` principal still fails closed, because there it is unclear who may print |
+| Verified: syntax check; in PowerShell 7 and 5.1 `BVLBVBA\itceadmin` (manage) + Everyone (print) gives a warning and the grant Everyone=print, and an unresolvable print group still stops the queue. **Not** verified on the BVL machine |
+### 2026-10-29 (3)
+| Change |
+|--------|
+| [`Export-Printer.ps1`](scripts/Device/Printer/Export-Printer.ps1): the account a queue was created with no longer ends up in printers.json. Windows gives the creator "manage" on the queue, so an export from a machine set up with an admin account (such as `BVLBVBA\itceadmin`) wrote `permissions` with that account and Everyone - the queue no longer looked like the default, and on a target where the account does not resolve Install-Printer refused the queue. "manage" is now left out for an account in the local Administrators group (directly or through a domain group; Administrators keeps full control anyway) and for a local account that no longer exists (an image's setup account, only a bare SID). A queue that is otherwise Everyone printing gets no `permissions` at all |
+| Verified: syntax check; on this machine in PowerShell 7 and 5.1 - the creator `AzureAD\SjoerdKanon` (admin through an Entra group) on AnyDesk Printer and OneNote, and the removed setup account `S-1-5-21-...-1000` on Microsoft Print to PDF and Fax, are left out and all four come out as the default. **Not** verified on the BVL machine with `BVLBVBA\itceadmin` |
+### 2026-10-29 (2)
+| Change |
+|--------|
+| [`Install-Printer.ps1`](scripts/Device/Printer/Install-Printer.ps1): new `-SkipPermissions` (NinjaOne checkbox `skipPermissions`). It ignores every `permissions` field in the JSON, so the printers go in without groups and each queue's ACL is left alone (Everyone may print) - one JSON for customers that work with print groups and for those that do not. Before, a JSON with `permissions` always applied them, and a group that did not resolve stopped the queue from being created. A queue that already has a group ACL keeps it: the switch does not reset it to Everyone |
+| Verified: syntax check; under `Set-StrictMode` the field is removed from the printers that have it and the others are untouched. **Not** verified on a machine |
+### 2026-10-29
+| Change |
+|--------|
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1): `-Directory Entra` no longer dot-sources `Startup/Connect-M365.ps1`; sign-in (GDAP or a normal admin account such as `admin@tenant.onmicrosoft.com`) is done outside this directory. An existing Graph session for the target tenant is reused, otherwise the script signs in with `Connect-MgGraph` and signs out at the end. `-TenantId` defaults to `$global:cid` / `$env:M365_CUSTOMER_TENANTID`. `-AppOnly`, `-ClientId` and `-CertificateThumbprint` are removed: sign-in is delegated only, no app registration or certificate |
+| Verified: syntax check; a full run against mocked Graph cmdlets - with an existing session (preview: reused, no sign-in, no sign-out) and without one (`-Apply`: interactive sign-in to the `$global:cid` tenant with `Group.ReadWrite.All`/`User.Read.All`, group created, member added and removed, printers.json written with the SIDs and the existing `manage` entry kept, signed out at the end). **Not** verified on a live tenant |
+### 2026-10-27 (9)
+| Change |
+|--------|
+| [`Update-TeamsClient.ps1`](scripts/Device/Update-TeamsClient.ps1): new `-ClearOrphanedWebRtcRegistration` (off by default, NinjaOne variable `clearOrphanedWebRtcRegistration`). On the session host from entry (8) the retry found no cached copy of WebRTC Redirector 1.33.2302.07001 either, so nothing supported could remove it and 1.56.2603.20001 could not go in. The switch stops and deletes the `RDWebRTCSvc` service and clears the product's Windows Installer registration, after which the new MSI installs clean. The registration cleanup the meeting add-in already had is now the shared `Remove-MsiProductRegistration` |
+| Verified: syntax check; the service name, install folder and custom actions read from the 1.56.2603.20001 MSI (one service, one exe, nothing that needs the old product); `ShouldProcess` from the helper honours `-WhatIf`. **Not** verified on the affected session host: the cleanup and the install after it |
+
+### 2026-10-27 (8)
+| Change |
+|--------|
+| [`Update-TeamsClient.ps1`](scripts/Device/Update-TeamsClient.ps1): replacing the WebRTC Redirector no longer aborts the whole run when the old version cannot be uninstalled. A host upgrading 1.33.2302.07001 to 1.56.2603.20001 got `1612` (installation source not available) from `msiexec /x` and the `throw` took the Teams update down with it. The uninstall now retries `1612` from Windows Installer's cached copy under `C:\Windows\Installer`, as the meeting add-in already did (shared in `Invoke-MsiUninstall`, also used by `-RemoveWebRtcRedirector`); if that fails too the old redirector stays in place, the new one is skipped, the run carries on, and verification reports it with exit code 1 |
+| Corrected the comment claiming the redirector MSI keeps its ProductCode: 1.56.2603.20001 has a new ProductCode and an Upgrade table covering 0.1 up to itself (read from the downloaded MSI), but its `RemoveExistingProducts` needs the old cached MSI as well, so removing first stays the check |
+| Verified: syntax check; ProductCode, UpgradeCode and Upgrade table of the current MSI read on this machine. **Not** verified on the affected session host: whether the cached copy of 1.33 is still there and the retry succeeds |
+
+### 2026-10-27 (7)
+| Change |
+|--------|
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1) `-AdWriteback`: for a hybrid environment where the groups are managed in Entra ID. The cloud groups reach AD through Entra Cloud Sync, and the AD copy - not the cloud SID - is what an AD sign-in carries, so that copy goes into `printers.json`. Cloud Sync gives it a CN with a suffix and, unless mapped, a random `sAMAccountName`, so it is found by `displayName` and `msDS-ExternalDirectoryObjectId` (a same-named group belonging to another object is never taken), written as `DOMAIN\<sAMAccountName>`, and checked for members: Cloud Sync only writes on-premises members with `Provision membership to on-premises users` on, which is off by default. A group not written back yet is reported and left out of the JSON until a later run. The readme lists the Cloud Sync settings this needs. Menu asks for it |
+| Verified: syntax check; a standalone copy on PowerShell 7 with Graph and AD mocked against the real matrix and export - one copy found with a readable name, one with a random name and no members (warned), a same-named imposter ignored, 17 groups not written back reported and left out, the JSON written for the two and passing Install-Printer's validation; `-AdWriteback` with `-Directory AD` refused; plain AD mode re-run. **Not** verified against a real tenant, domain or Cloud Sync configuration |
+
+### 2026-10-27 (6)
+| Change |
+|--------|
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1) works when copied on its own, next to a printer export: `-Directory Entra` dot-sourced `Connect-M365.ps1` from the repository's own folder layout and stopped outside it. Without that helper it now signs in with `Connect-MgGraph` directly (`-TenantId`, or app-only with `-ClientId`/`-CertificateThumbprint`) |
+| Verified: syntax check; a standalone copy in an empty folder with Graph mocked on PowerShell 7 - signs in, names the tenant, disconnects. **Not** verified against a real tenant |
+
+### 2026-10-27 (5)
+| Change |
+|--------|
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1) creates the groups in **Active Directory** as well (`-Directory AD`, with `-OU`), so printing can run through groups in a hybrid environment. There users sign in with their AD account and the token carries AD groups only, so the Entra ID groups it made until now would have locked everyone out of the queues. In AD mode the groups land in `printers.json` as `DOMAIN\SG-U-PRINTM-...`, created in an OU Entra Connect synchronises so they exist in Entra ID too; it runs in Windows PowerShell 5.1 on a domain-joined machine with RSAT, uses the PDC emulator throughout so a new group is there when its members are added, refuses group names over AD's 64 characters, and only writes a group into the JSON once it exists - Install-Printer would otherwise refuse to create the queue. Users may also be named `DOMAIN\account`. The menu asks AD or Entra |
+| Verified: syntax check; Windows PowerShell 5.1 with the AD cmdlets mocked against the real 19 x 12 matrix and the real export - preview, `-Apply` without `-OU` stopping before any change, `-Apply` with an OU creating 19 groups and adding the members, an existing group with an unticked member left alone, and the JSON written with `BVLBVBA\SG-U-PRINTM-...` per queue and `manage` entries kept; that JSON passes Install-Printer's validation. Entra mode re-run with Graph mocked on PowerShell 7, and refused with a clear message on 5.1. **Not** verified against a real domain |
+### 2026-10-27 (4)
+| Change |
+|--------|
+| [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1) names the tenant before it does anything, and `-Apply` asks before creating groups there. Without `-TenantId` it took whatever Graph session the window already had - often the partner's own tenant - without a word, so twenty groups could land in the wrong directory. It also warns when the matrix users are synced from Active Directory: their sign-in on a domain-joined or hybrid-joined machine carries AD groups only, so a cloud group as a printer permission would lock them out. The menu asks for the tenant |
+| Verified: syntax check; with Graph mocked, the tenant line, the question answered "n" stopping the run before any group, and the hybrid warning with and without `-ConfigPath`. **Not** verified against a real tenant |
+### 2026-10-27 (3)
+| Change |
+|--------|
+| [`Export-Printer.ps1`](scripts/Device/Printer/Export-Printer.ps1) brings printers on a vendor port monitor along. A real export of 15 queues left an Epson SC-T3100M behind - and its driver with it - because it hangs on an `EpsonNet Print Port (IPP)` named `10.1.50.235:`, which has no address field Windows' TCP/IP port reader knows and only exists where Epson's software is installed. When such a port's name holds an IPv4 address or an http(s) URL, the printer is now exported as a Standard TCP/IP port (RAW 9100) to that address, with its driver, print defaults, tray and permissions, a warning in the output and a note in its `description`; `inventory.json` records `convertedFrom`. Local, fax and other ports without an address in their name are still left out |
+| Verified: syntax check; the address parsing on eleven port names (IPv4 with a trailing colon, `IP_<address>_1`, http and https URLs, and `nul:`, `PORTPROMPT:`, `LPT1:`, WSD, `999.1.1.1:`, five octets correctly rejected); a Windows PowerShell 5.1 export with this machine's AnyDesk printer moved onto a mocked `EpsonNet Print Port (IPP)` `10.1.50.235:` - exported with driver, defaults and ACL, and the resulting `printers.json` passes Install-Printer's validation and driver checks. **Not** verified: the real Epson queue, and printing to an SC-T3100M over RAW 9100 |
+### 2026-10-27 (2)
+| Change |
+|--------|
+| **New [`New-PrinterGroup.ps1`](scripts/Device/Printer/New-PrinterGroup.ps1)**: one Entra ID security group per printer (`SG-U-PRINTM-<printer>`, spaces removed) from a printer x user matrix as copied out of Excel, with the ticked users added (by display name or UPN; ambiguous or unknown names reported, not guessed). With `-ConfigPath` it writes the group's SID (`S-1-12-1-...`, computed from the object id) into that printer's `permissions` in `printers.json`, keeping `manage` entries and replacing `Everyone`. Preview by default, `-Apply` to change. The readme says when an Entra ID group in a printer ACL works (Entra ID sign-in on an Entra-joined device) and when it locks everyone out (AD sign-in). Menu `N` → `3` |
+| Verified: syntax check; on PowerShell 7 with the Graph cmdlets mocked, a 19-printer x 12-user matrix: header without the top-left cell, `Name (DEPARTMENT)` fallback, an ambiguous name reported, an existing group with an unticked member left alone, preview and apply, the JSON written with a backup and the manage entry kept; the SID conversion checked by hand against the GUID bytes; the written JSON passes Install-Printer's `Test-Configuration`. **Not** verified: a run against a real tenant, and a printer ACL with an Entra ID group on an Entra-joined host |
+### 2026-10-27
+| Change |
+|--------|
+| **New [`Export-Printer.ps1`](scripts/Device/Printer/Export-Printer.ps1)**, the reverse of `Install-Printer.ps1`: reads the printers of a machine and writes one zip to `C:\Temp` with `printers.json` (the printers and their settings in Install-Printer's own format - driver, address, port, LPR/SNMP, location, comment, sharing, duplex, colour, paper size, default tray, permissions - each driver as a `"type": "path"` source pointing into the zip), the driver packages copied from the driver store, the full default print ticket per printer, and an `inventory.json` with the printers the JSON cannot describe (WSD, USB, PDF, fax, print server connections) and why. Inbox drivers are not copied; permissions only when they differ from the Windows default, an Entra ID principal as its SID. `-PrintBrm` adds Windows' own `.printerExport`. Documented in the [Printer readme](scripts/Device/Printer/readme.md#export-printerps1) |
+| [`menu.ps1`](menu.ps1): key `N` is now a printer submenu - `1` Install-Printer, `2` Export-Printer - as every main-menu letter was taken |
+| Verified: syntax check; on Windows PowerShell 5.1 and PowerShell 7 a run on this laptop (no TCP/IP printers: all five land in `inventory.json` with the reason) and a run with the AnyDesk printer's port mocked as a TCP/IP port - real driver package copied from the driver store, real tray, print defaults and ACL; the resulting `printers.json` passes Install-Printer's own `Test-Configuration` without problems, and its `Find-DriverInf` and `Test-DriverCatalog` find the INF in the exported folder and accept the catalog signature. **Not** verified: an export of real TCP/IP printers, `-PrintBrm`, and an Install-Printer run from an exported zip on a second machine |
 ### 2026-10-21
 | Change |
 |--------|

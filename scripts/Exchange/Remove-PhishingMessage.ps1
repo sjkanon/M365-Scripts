@@ -970,13 +970,17 @@ function Invoke-PurviewPurge {
     # ExchangeOnlineManagement 3.9.0, so it is passed only when supported.
     if (-not (Get-Command New-ComplianceSearch -ErrorAction SilentlyContinue)) {
         Write-Host "  Connecting to Security & Compliance PowerShell..." -ForegroundColor DarkGray
-        # Own Connect-IPPSSession rather than Connect-M365Exchange -IncludeCompliance:
-        # that one does not pass -EnableSearchOnlySession. Same rules otherwise:
-        # -Organization only applies to app-only sign-in, so a GDAP customer (or
-        # -TenantId) is reached with -DelegatedOrganization.
+        # Own Connect-IPPSSession rather than Connect-M365Exchange -IncludeCompliance,
+        # which would open an Exchange Online session this engine never uses. Same
+        # rules as Connect-M365 otherwise: -DelegatedOrganization is the partner
+        # (GDAP) route only. Outside GDAP, delegated sign-in lands in the tenant of
+        # the account you sign in with, and -TenantId must not turn into
+        # -DelegatedOrganization - without a partner relationship the service
+        # answers with an HTML error page, which the module surfaces as
+        # "Unexpected character encountered while parsing value: <".
         $ippsParams = @{ ErrorAction = 'Stop' }
         $ippsTenant = Resolve-M365TenantId -TenantId $TenantId
-        if ($ippsTenant -and ($TenantId -or (Test-M365Gdap))) {
+        if ($ippsTenant -and (Test-M365Gdap)) {
             $ippsParams['DelegatedOrganization'] = Resolve-M365CustomerDomain -TenantId $ippsTenant
         }
         if ($global:upn) { $ippsParams['UserPrincipalName'] = [string]$global:upn }

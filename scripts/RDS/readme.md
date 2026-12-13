@@ -13,12 +13,16 @@ Diagnostic, monitoring and preparation scripts for RDP / RD Web Access and AVD s
 | Script | Description |
 |--------|-------------|
 | [`Test-RDSDiagnostics.ps1`](Test-RDSDiagnostics.ps1) ([docs](#test-rdsdiagnosticsps1)) | One-shot health check — services, config, certs, user account, event logs |
+| [`New-OutlookBaselineGPO.ps1`](New-OutlookBaselineGPO.ps1) ([docs](#new-outlookbaselinegpops1)) | Create or update a user GPO with a best-practice baseline for classic Outlook on session hosts: shared mailboxes online, AutoDiscover straight to Microsoft 365, no new Outlook migration; `-WhatIf` first |
+| [`Test-OutlookSharedMailboxes.ps1`](Test-OutlookSharedMailboxes.ps1) ([docs](#test-outlooksharedmailboxesps1)) | Why shared mailboxes stop updating in classic Outlook — per logged-on user: cached-mode policy, AutoDiscover overrides, OST age and free space, Office build, FSLogix/Outlook events (read only) |
 | [`Watch-RDSLive.ps1`](Watch-RDSLive.ps1) ([docs](#watch-rdsliveps1)) | Real-time session + licensing event monitor |
 | [`Get-FSlogix-errors.ps1`](Get-FSlogix-errors.ps1) ([docs](#get-fslogix-errorsps1)) | FSLogix / Azure Files profile diagnostics on an AVD session host |
 | [`Invoke-FSLogixShrink.ps1`](Invoke-FSLogixShrink.ps1) ([docs](#invoke-fslogixshrinkps1)) | Shrink FSLogix profile disks on a share (Invoke-FslShrinkDisk), or check whether FSLogix compacts them itself at sign-out |
 | [`Update-SessionHostImage.ps1`](Update-SessionHostImage.ps1) ([docs](#update-sessionhostimageps1)) | Check and prepare a Windows 11 multi-session image or AVD session host so new Teams, new Outlook and Copilot keep working with FSLogix — FSLogix itself is left alone |
 | [`Watch-M365Apps.ps1`](Watch-M365Apps.ps1) ([docs](#watch-m365appsps1)) | Watchdog (scheduled task) — tests new Teams, new Outlook, Copilot, Snipping Tool and Photos with our own account (`itceadmin`) on a session host, repairs what is broken before a customer runs into it, and reports to n8n |
 | [`Get-M365AppsLog.ps1`](Get-M365AppsLog.ps1) ([docs](#get-m365appslogps1)) | Collects, read only, what happened with new Teams, new Outlook, Copilot, Snipping Tool and Photos on a session host — per user what is registered and running, the events, and what the watchdog did and would conclude, with its blind spots — into one zip |
+| [`Repair-M365AppsHost.ps1`](Repair-M365AppsHost.ps1) ([docs](#repair-m365appshostps1)) | Repairs and tests in one go everything the watchdog keeps reporting on a session host - FSLogix stops replaying AppX packages, the package store, Teams and Outlook at the newest build, then a watchdog run as the test - and says whether the host needs a restart |
+| [`Install-M365AppsWatchdog.ps1`](Install-M365AppsWatchdog.ps1) ([docs](#install-m365appswatchdogps1)) | Installs or updates the watchdog on one or more session hosts from this checkout, keeping each host's settings (webhook, accounts, apps, interval), then optionally checks or repairs them |
 
 ---
 
@@ -57,6 +61,78 @@ Diagnoses why users cannot log in to an RDP or RD Web Access server.
 ```
 
 Results are written to the console and a timestamped log file in `C:\Temp\`.
+
+---
+
+### New-OutlookBaselineGPO.ps1
+
+Creates or updates one user GPO (default `U - Outlook Baseline`) with a best-practice baseline for classic Outlook on RDS / AVD session hosts. Running it again brings the GPO back to the baseline; existing preference items for the same values are replaced, not duplicated. Supports `-WhatIf`.
+
+| Type | Setting | Why |
+|------|---------|-----|
+| Policy | Cached Mode `Enable` = 1, `SyncWindowSetting` = `-SyncMonths` | Cached mode with a smaller OST in FSLogix |
+| Policy | `CacheOthersMail` = 0, `DownloadSharedFolders` = 0, `DownloadPublicFolderFavorites` = 0 | Shared mailboxes and folders online: they update straight away and do not grow the OST |
+| Policy | `NewOutlookMigrationUserSetting` = 0 | No automatic switch to new Outlook |
+| Preference | Delete `ExcludeExplicitO365Endpoint` | Hybrid-only; sends Outlook around Microsoft 365 |
+| Preference | `ExcludeScpLookup` = 1 (not with `-KeepScpLookup`) | No on-prem Exchange: skip the AD SCP |
+| Preference | `ExcludeLastKnownGoodUrl` = 1 (deleted with `-NoLastKnownGoodFix`) | Do not reuse a bad cached AutoDiscover URL (Microsoft outage 12-13 Nov 2026) |
+| Preference | `HideNewOutlookToggle` = 1 | Hide the new Outlook toggle |
+| Preference | Office `DisableHardwareAcceleration` = 1 (not with `-KeepHardwareAcceleration`) | No GPU on most session hosts |
+
+At the end it lists other GPOs that set the same values, so they can be unlinked or cleaned.
+
+**Parameters**
+
+| Parameter | Description |
+|-----------|-------------|
+| `-GpoName` | GPO name. Default `U - Outlook Baseline` |
+| `-SyncMonths` | Cached mode sync window in months (0 = all). Default 6 |
+| `-LinkTo` | DN of the OU to link to. Without it the GPO is not linked |
+| `-KeepScpLookup` | Leave the SCP lookup on (hybrid, mailboxes still on-prem) |
+| `-NoLastKnownGoodFix` | Delete `ExcludeLastKnownGoodUrl` instead of setting it (a few weeks after recovery) |
+| `-KeepHardwareAcceleration` | Leave Office hardware acceleration on (hosts with a GPU) |
+
+**Examples**
+
+```powershell
+.\New-OutlookBaselineGPO.ps1 -WhatIf
+.\New-OutlookBaselineGPO.ps1 -LinkTo 'OU=Users,OU=Company,DC=contoso,DC=local'
+.\New-OutlookBaselineGPO.ps1 -NoLastKnownGoodFix
+```
+
+**Notes**
+
+- Link it to the OU of the users, or to the OU of the session hosts with loopback processing on.
+- Users have to sign out and back in (not just disconnect) for the preferences to apply before Outlook starts.
+- Check the preference items in GPMC after the first run: `Set-GPPrefRegistryValue` with `-Action Delete` was not tested against a live domain.
+
+---
+
+### Test-OutlookSharedMailboxes.ps1
+
+Finds out why shared mailboxes stop updating in classic Outlook on an RDS / AVD session host. Read only. Run on the host as administrator while users are signed in: it reads the registry hive of every logged-on user and their OST files.
+
+Per user: Cached Exchange Mode policy and preference (`Enable`, `CacheOthersMail` = "Download shared folders", `DownloadSharedFolders`, `SyncWindowSetting`), AutoDiscover overrides, WAM/identity settings, OST count/size/last write and the free space on the volume that holds the OST (FSLogix container full = Outlook silently stops syncing). Per host: Office build and channel, FSLogix ODFC settings, Outlook and FSLogix errors in the event log. Ends with hints.
+
+**Parameters**
+
+| Parameter | Description |
+|-----------|-------------|
+| `-Days` | Days of event log to scan. Default 7 |
+| `-OutputPath` | CSV path. Default `.\OutlookSharedMailboxes_<host>_<timestamp>.csv` |
+
+**Examples**
+
+```powershell
+.\Test-OutlookSharedMailboxes.ps1
+Invoke-Command -ComputerName RDS01,RDS02 -FilePath .\Test-OutlookSharedMailboxes.ps1
+```
+
+**Notes**
+
+- Only users with a loaded hive (signed in) are checked.
+- The usual fix for "shared mailbox no longer updates" in cached mode is to stop caching other users' mail through a GPO: User Configuration › Preferences › Registry, `HKCU\Software\Policies\Microsoft\Office\16.0\Outlook\Cached Mode`, `CacheOthersMail` (DWORD) = `0`. Shared mailboxes then run online; Outlook restart needed.
+- Nothing on the client? Check FullAccess and automapping with [`Test-MailboxPermissions.ps1`](../Exchange/readme.md#test-mailboxpermissionsps1).
 
 ---
 
@@ -308,11 +384,11 @@ an n8n webhook — naming the user each finding and each repair belongs to.
 |------|--------------|
 | 0. Crashes | Every crash (Application Error `1000`) and every hang that ended in a close (Application Hang `1002`) of the watched apps since the previous run, from the Application log — for **every user on the host**, customers included — grouped per app, module and exception code. Reported, not repaired: a customer's app is never restarted for them |
 | 1. Host | Teams, new Outlook, Snipping Tool (`Microsoft.ScreenSketch`) and Photos (`Microsoft.Windows.Photos`, the default app for `.jpg` — also for a photo attached to a mail) are provisioned for all users; Copilot is the **new, unified Microsoft Copilot app** only (`copilotapp.exe`, installed machine-wide by Edge Update) — the old Microsoft 365 Copilot app (`MicrosoftOfficeHub`) no longer counts. Its `copilotapp.exe` has to be on disk and a Start menu entry for all users has to point at it; a missing entry is created, a missing app installed by the host repair (`Repair-AppxPackageStore.ps1 -Name copilot -Provision`, through Edge Update) |
-| 1a. Update | Every `-UpdateHours` (default 6): the **newest** Teams and new Outlook are provisioned on the host — [`Repair-AppxPackageStore.ps1`](../Device/readme.md#repair-appxpackagestoreps1) `-Latest -Provision` (Teams from Microsoft's config service, Outlook the newest build seen on this host or in a profile; only ever newer, signature-checked, no `-RemoveOld`) — and Edge Update is asked to check now for the unified Copilot app. Every run: when **our own account** has an older build than the host provisions, the app is closed in our session and registered again from the provisioned build, so step 2 starts the new build — a build that does not run is found by us, not by a customer at their next sign-in. **Customers are never updated by the watchdog**: Windows gives them the new build at their next sign-in. A new build on the host — from this step or on its own — is reported once (`updated`, with the old and new version). Snipping Tool and Photos are not updated by this step: the Store keeps them current, and there is no feed or installer to provision a newer build from |
-| 2. Accounts | For each watched account signed in on this host: the package is registered for that user, its files are there and its status is `Ok` — for Copilot its identity package, when the host has one (its files are machine-wide). Then the app has to run in that session — if it does not, it is started there (`shell:AppsFolder\<AUMID>`, or `copilotapp.exe` itself, through a one-off task in that user's own session) and has to still be running 15 seconds later |
-| 2b. Users | Every other signed-in user (customers), once signed in for 10 minutes: the same registration check, **without starting anything**. Plus every attempt since the previous run, by any user, to open one of the apps that Windows refused (TWinUI `5961`), and every failed registration of their packages (AppXDeploymentServer `401`/`404`; "close the app first" and "already installed" are left out), with the user it happened to. Each finding names the build asked for. A failure with `0x80070490` for a Teams or Outlook build **newer than this host provisions**, whose files are not here, is the host's fault: users roam in with a build this host never got. It adds a host finding *BuildMissing*, so the host repair provisions that build at once — not held back by `-RepairCooldownHours`, but once per build. A failure that the watchdog's own re-registration logged (from 10 seconds before to 3 minutes after it) is not counted again |
+| 1a. Update | Every `-UpdateHours` (default 6): the **newest** Teams and new Outlook are provisioned on the host — [`Repair-AppxPackageStore.ps1`](../Device/readme.md#repair-appxpackagestoreps1) `-Latest -Provision` (Teams from Microsoft's config service, Outlook the newest build seen on this host or in a profile; only ever newer, signature-checked, no `-RemoveOld`) — and Edge Update is asked to check now for the unified Copilot app. Every run: when **our own account** has an older build than the host provisions, and the app is not open, it is registered again from the provisioned main package in our session - not started for it, and an open app is **never closed** for an update: it is updated at a run where it is closed — a build that does not run is found by us, not by a customer at their next sign-in. **Customers are not updated in this step**: Windows gives them the new build at their next sign-in (a Photos or Snipping Tool build older than the host provisions is the exception, see 2b and 3). A new build on the host — from this step or on its own — is reported once (`updated`, with the old and new version). Snipping Tool and Photos are not updated by this step: the Store keeps them current, and there is no feed or installer to provision a newer build from |
+| 2. Accounts | For each watched account signed in on this host: the package is registered for that user, its files are there and its status is `Ok` — for Copilot its identity package, when the host has one (its files are machine-wide). An app that is not running is **only started when they tried to open it themselves** in the last 30 minutes and Windows refused — as for a customer: repaired, then opened for them (`shell:AppsFolder\<AUMID>`, or `copilotapp.exe` itself, through a one-off task in that user's own session), still running 15 seconds later, and left open. Otherwise it was closed or is not in use and **stays closed**, after an update or a repair too: the account may be someone's working session |
+| 2b. Users | Every other signed-in user (customers), once signed in for 10 minutes: the same registration check, **without starting anything**. Plus every attempt since the previous run, by any user, to open one of the apps that Windows refused (TWinUI `5961`), and every failed registration of their packages (AppXDeploymentServer `401`/`404`; "close the app first" and "already installed" are left out), with the user it happened to. One failure writes both `401` (the generic `0x80073CF9`) and `404` (often the cause, such as `0x80070490`): it counts once, under the cause. Each finding names the build asked for. A failure with `0x80070490` for a Teams or Outlook build **newer than this host provisions**, whose files are not here, is the host's fault: users roam in with a build this host never got. It adds a host finding *BuildMissing*, so the host repair provisions that build at once — not held back by `-RepairCooldownHours`, but once per build. A failure that the watchdog's own re-registration logged (from 10 seconds before to 3 minutes after it) is not counted again For Photos and Snipping Tool, for every user ours included: a build **older than the one the host provisions** is a finding (`OldBuild`) — while one user holds it, every registration of the provisioned build fails for everyone signed in (`0x80073CF9` with `0x80070490`). |
 | 2c. Announce | Something new is wrong: [`Get-M365AppsLog.ps1`](#get-m365appslogps1) collects the evidence for the users and apps concerned into `Diag\` (one zip, kept 14 days) while it is still broken, and a `repairing` report goes to n8n naming every user — before anything is changed. The same problem again is not announced or collected again within `-RenotifyHours` |
-| 3. Repair | A problem of **one customer is fixed in their session only**; the host is left alone. The host is repaired for an app only when it is more than that one user — the host itself, **our own account** (`itceadmin` is the test for the whole host), or the same app at two or more customers — without starting anything for anyone: [`Repair-AppxPackageStore.ps1`](../Device/readme.md#repair-appxpackagestoreps1) `-Provision` (Microsoft's installers, signature-checked), at most once per `-RepairCooldownHours`. Then **per user, in their own session**: the package is registered again by family name (`Add-AppxPackage -RegisterByFamilyName`) through a one-off task running a headless console, so no window appears. For a customer only while the app is not running for them, at most once per `-RepairCooldownHours` per user and app, and never a reset. In our own account an app that does not start is reset (`Reset-AppxPackage`) — also at most once per `-RepairCooldownHours`, or every failed start would trigger the next run 30 seconds later and reset it again. A user who tried to open the app **themselves** (TWinUI `5961`) in the last 30 minutes gets it **opened for them** in their session once it is registered again — it has to start and stay up, otherwise the problem stays open. An attempt in the first 2 minutes after sign-in is the app's autostart and does not count, and nothing else is ever started for a customer (`-NoUserLaunch` turns this off). **Snipping Tool** and **Photos** have no installer (winget has them only from the `msstore` source, whose download needs an Entra admin): when the host does not provision one, it is provisioned again from the Microsoft-signed build already on the host — in `WindowsApps`, because a user still has it registered — with `Add-AppxProvisionedPackage -Online -FolderPath` (the bundle first, then the main package), after a `Deprovisioned` marker is backed up to `.reg` in `Repair\` and removed; the provisioned list is read back. When no user has it any more there is nothing to provision from: install it from the Store once and the next run provisions it |
+| 3. Repair | A problem of **one customer is fixed in their session only**; the host is left alone. The host is repaired for an app only when it is more than that one user — the host itself, **our own account** (`itceadmin` is the test for the whole host), or the same app at two or more customers — without starting anything for anyone: [`Repair-AppxPackageStore.ps1`](../Device/readme.md#repair-appxpackagestoreps1) `-Provision` (Microsoft's installers, signature-checked), at most once per `-RepairCooldownHours`. Then **per user, in their own session**: the package is registered again by family name (`Add-AppxPackage -RegisterByFamilyName`) through a one-off task running a headless console, so no window appears. For a customer only while the app is not running for them, at most once per `-RepairCooldownHours` per user and app, and never a reset. In our own account an app that does not start is reset (`Reset-AppxPackage`) — also at most once per `-RepairCooldownHours`, or every failed start would trigger the next run 30 seconds later and reset it again. A user who tried to open the app **themselves** (TWinUI `5961`) in the last 30 minutes gets it **opened for them** in their session once it is registered again — it has to start and stay up, otherwise the problem stays open. An attempt in the first 2 minutes after sign-in is the app's autostart and does not count, and nothing else is ever started for a customer (`-NoUserLaunch` turns this off). **Snipping Tool** and **Photos** have no installer (winget has them only from the `msstore` source, whose download needs an Entra admin): when the host does not provision one, it is provisioned again from the Microsoft-signed build already on the host — in `WindowsApps`, because a user still has it registered — with `Add-AppxProvisionedPackage -Online -FolderPath` (the bundle first, then the main package), after a `Deprovisioned` marker is backed up to `.reg` in `Repair\` and removed; the provisioned list is read back. When no user has it any more there is nothing to provision from: install it from the Store once and the next run provisions it An `OldBuild` is handled first: the provisioned main package is registered from its own manifest in their session, only while the app is closed (nothing is closed for it), once per `-RepairCooldownHours` of its own. A failed registration (`RegisterFailed`) that left the user registered and Ok on the current build is not repaired again - nothing to do. A repair skipped for the cooldown is now also shown on screen. |
 | 4. Read back | Steps 1, 2 and the registration check of 2b again; a user's problem counts as repaired when the package is registered and `Ok` for them afterwards (or the app is running for them) |
 | 5. Report | A JSON POST to the webhook when something is wrong, was repaired, recovered on its own, or crashed at least `-CrashThreshold` times — not on every healthy run. A problem that stays is reported again after `-RenotifyHours`. **Every report carries `users`: every signed-in user** — ours and customers, also those in their first 10 minutes — with per app the build of their package (its status when not `Ok`, *files gone*, *not registered*) and whether it runs in their session, read before the repair and again after it — from the same reads as the check, so it adds time only for users in their first 10 minutes (`Get-AppxPackage -User` takes seconds per call). The same table is in the log every run, so a complaint can be held against what the host showed for that user |
 
@@ -393,6 +469,10 @@ along with any of them. `Problem` is `NotProvisioned` (host), `NotRegistered`,
 Header Auth on `X-Watchdog-Token`), then route on `{{$json.body.event}}` to Teams, mail or
 a ticket.
 
+**Installing or updating from a checkout**
+
+[`Install-M365AppsWatchdog.ps1`](#install-m365appswatchdogps1) installs this checkout on one host or the whole pool over remoting and keeps each host's `config.json` and interval - `-Install` itself would write a config with only the parameters given to it.
+
 **Installing from GitHub**
 
 A session host needs no copy of the repo: download this one file and run `-Install`.
@@ -403,8 +483,8 @@ elevated PowerShell on the host:
 
 ```powershell
 # Watch-M365Apps.ps1 at a fixed commit - move both lines together
-$commit = '56a3025149d54e702d1d1eacc92f8ba807fb4240'
-$sha256 = 'CC89EE2A92874111501FB47C15E1B3611045BFA149242028F5CBF1B9E6A66FFF'
+$commit = 'b5e968877b1e8a7e62f5f42b37a34ef90e044e03'
+$sha256 = '392493E3517892448404F4D0F7172BA210E6ED2F6E64B76D20942CD6A0A317D2'
 $file   = Join-Path $env:TEMP 'Watch-M365Apps.ps1'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Invoke-WebRequest "https://raw.githubusercontent.com/sjkanon/M365-Scripts/$commit/scripts/RDS/Watch-M365Apps.ps1" -OutFile $file -UseBasicParsing
@@ -539,3 +619,123 @@ Output in `-OutputPath` (falls back to `%TEMP%`): `summary.txt` (the screen), `s
 - The webhook URL and token are masked in the copy of `config.json`.
 - Comparable to the AppX and FSLogix parts of Microsoft's MSRD-Collect, but limited to
   these three apps and set against what the watchdog does.
+
+### Repair-M365AppsHost.ps1
+
+Everything the app watchdog ([`Watch-M365Apps.ps1`](#watch-m365appsps1)) keeps reporting on a
+session host, repaired and tested in one go - and whether the host needs a restart. For a host
+where the watchdog is installed: it uses the scripts in `C:\IT\AppWatchdog` and the watchdog
+task itself, so the test is exactly the run that happens every 30 minutes.
+
+| Step | What |
+|------|------|
+| 1. Before | FSLogix `InstallAppxPackages`, the provisioned build per app, per app how many signed-in users have it installed (and who does not), failed registrations in the last 24 hours (a `401`/`404` pair counted once), for Copilot the unified app on the host (version, `copilotapp.exe`, a Start menu entry for all users), and whether a restart is due |
+| 2. FSLogix | `InstallAppxPackages = 0` under `HKLM\SOFTWARE\FSLogix\Profiles`, after a `.reg` backup in `Repair\`. FSLogix stops replaying the packages saved in the profile at sign-in - the replay behind the daily *FSLogix could not register Microsoft.OutlookForWindows* (`0x80073CF9` / `0x80070490`) while Windows registers the provisioned build anyway. Store apps users installed themselves no longer follow them; provisioned apps are not affected. From the next sign-in. A policy key (`HKLM\SOFTWARE\Policies\FSLogix\Profiles`) that sets it otherwise is named, not changed |
+| 2b. Store | `AutoDownload = 2` under `HKLM\SOFTWARE\Policies\Microsoft\WindowsStore`, after a `.reg` backup: the Store stops updating Photos and Snipping Tool per user. It had put users on builds whose bundle the host does not keep, and registering those again fails with `0x80070490` - Photos would not open for itceadmin on LEM-AVD-6. `-KeepStoreUpdates` leaves it |
+| 3. Repair | The watchdog task is disabled while `Repair-AppxPackageStore.ps1` runs - Teams and Outlook with `-Latest -Provision`, Photos and Snipping Tool without `-Provision` (store cleaned, no Store download) or, when one is not provisioned or a newer build than the provisioned one is on the host, with `-Provision -FromHost` (the newest Microsoft-signed build on the host), so everyone ends on the newest, Copilot with `-Name copilot -Provision` only when the unified app is not on the host - and enabled again afterwards, also when the run fails. No `-RemoveOld`: nothing is taken from a user who still has an older build open |
+| 3b. Users | Per signed-in user, for Photos and Snipping Tool: check, repair, check again. Broken is not registered, files gone, status not Ok, a registration that failed for them in 24 hours, or a Store build newer than the host provisions whose bundle is gone. Repaired in their own session, headless: such a newer build removed for them only, then the provisioned main package registered from its own manifest (not by family, which takes the broken bundle); still broken, every other build on the host, newest first, each checked again. Our own account first, nothing started (the watchdog run in step 4 opens an app for whoever tried to open it); when the repair does not work for it, customers are left alone. An app that is open is not touched, for our own account either. `-NoUserRepair` skips it |
+| 3c. Older builds | For Teams, Outlook, Photos and Snipping Tool: every build older than the one the host provisions removed - for the users who have it (`Remove-AppxPackage -AllUsers`, else per user) and as older provisioned copies - and read back. Every registration of an app made Windows update the signed-off users still on an older build too, failed on them with `0x80070490` ("Failure in the Resolved state handler") and took the whole registration down: new Outlook would not start for itceadmin on LEM-AVD-6 while two signed-off users were on 1.2026.1001.200. Main package is compared with main package - the repair helper's `-RemoveOld` compares with the provisioned entry, which for Snipping Tool is the bundle (2022.x against main packages 11.x), and would take every build. A build someone signed in is still on is left for a later run |
+| 4. Test | The watchdog task is started and waited for (`-WaitMinutes`): every signed-in user checked and repaired in their session where needed, our own account's apps started. Its exit code and what it still reports are shown; when our own account is not signed in, it says the apps were not started |
+| 5. After | The snapshot of step 1 again, and the restart verdict: the package store was edited since the last boot (a `.reg` backup from `Repair-AppxPackageStore` newer than the boot), or Windows servicing / Windows Update has a restart pending. With `-Restart` the host restarts in 30 seconds when that is so and nobody is signed in |
+| 6. Report | The run - before, after, per user what was found and done, the watchdog's result, restart - goes to n8n: the diagnose webhook next to the watchdog's (its URL with `app-watchdog` replaced by `diag`), with the same token, both from `config.json`. n8n keeps a row per run in its log table. `-NoReport` skips it |
+
+Only the apps in the watchdog's `config.json` are looked at: one left out on purpose is not a fault.
+
+**Parameters**
+
+| Parameter | Description |
+|-----------|-------------|
+| `-CheckOnly` | Steps 1 and 5 and a watchdog run with `-NoRepair`: nothing is changed. `-WhatIf` does the same |
+| `-KeepAppxReplay` | Leave `InstallAppxPackages` as it is (step 2 skipped) |
+| `-KeepStoreUpdates` | Leave the Store's automatic app updates as they are (step 2b skipped) |
+| `-StoreLatest` | Step 3: Photos and Snipping Tool at the current Microsoft Store build, provisioned complete for all users (`Repair-AppxPackageStore.ps1 -Provision`, winget download from msstore) and registered for everyone signed in. winget asks for an Entra account that is Global, User or License Administrator - run it interactively. For users on a Store build whose bundle is gone: each registration of it makes Windows move everyone onto it and fails with `0x80070490` |
+| `-NoUserRepair` | Repair Photos and Snipping Tool in nobody's session (step 3b skipped) |
+| `-NoReport` | Do not send the report to n8n (step 6 skipped) |
+| `-Restart` | Restart the host at the end when a restart is due and no user is signed in |
+| `-WaitMinutes` | How long to wait for a busy watchdog run and for the test run (default: `20`) |
+| `-WorkingDir` | The watchdog's folder (default: `C:\IT\AppWatchdog`) |
+
+**Examples**
+
+```powershell
+# What would be repaired, and is a restart due? Changes nothing.
+.\Repair-M365AppsHost.ps1 -CheckOnly
+
+# Repair and test everything, without asking
+.\Repair-M365AppsHost.ps1 -Confirm:$false
+
+# On a drained host: the same, and restart it when that is due
+.\Repair-M365AppsHost.ps1 -Restart -Confirm:$false
+```
+
+**Notes**
+- Exit code `0` healthy and no restart due, `1` something still broken or the run failed, `2` healthy but a restart is due and not done.
+- Run it on every host in the pool, and set `InstallAppxPackages = 0` in the GPO / Intune policy as well: one host that still replays keeps the old errors coming for whoever signs in there.
+- `Failed24h` looks back 24 hours, so it only drops as sign-ins without failures come in - compare it the next day.
+- The log is `C:\IT\AppWatchdog\Logs\Repair-M365AppsHost_<date>_<time>.log`; the watchdog run's own lines are in its daily log.
+
+### Install-M365AppsWatchdog.ps1
+
+Installs or updates the app watchdog on one or more session hosts from this checkout, **keeping
+each host's settings**, and optionally checks or repairs the hosts straight after. `Watch-M365Apps.ps1
+-Install` does not read the existing `config.json` - run again without `-WebhookUrl` it writes a
+config without the webhook - so this script reads it first, on the host, and passes every setting
+on.
+
+| Step | What |
+|------|------|
+| 1. Lock | `-WorkingDir` (`C:\IT\AppWatchdog`) locked to System and Administrators before anything is copied into it |
+| 2. Copy | [`Watch-M365Apps.ps1`](#watch-m365appsps1), [`Repair-AppxPackageStore.ps1`](../Device/readme.md#repair-appxpackagestoreps1), [`Get-M365AppsLog.ps1`](#get-m365appslogps1) and [`Repair-M365AppsHost.ps1`](#repair-m365appshostps1) from this checkout - over PowerShell remoting with `-ComputerName` - and checked on the host by SHA-256 against the checkout |
+| 3. Install | `Watch-M365Apps.ps1 -Install` from the installed copy, with everything the host's `config.json` holds and the interval of its existing task; a parameter given here wins. The token is read on the host and never leaves it. The watchdog's state (what it reported, its cooldowns) is kept |
+| 4. Verify | The task is there, enabled, and runs the installed copy |
+| 5. Then | `-Then Check`: `Repair-M365AppsHost.ps1 -CheckOnly`. `-Then Repair`: the full repair and test, with `-Restart` when given. One host after the other, so a restart never takes the whole pool down at once |
+
+Ends with one table across the hosts: installed, settings kept or replaced, webhook, interval, and the result of `-Then`.
+
+**On a host without a checkout**
+
+Paste this in an elevated PowerShell on the session host, or run it from the RMM as System. It downloads this one script at a pinned commit and checks its SHA-256; the script then fetches the other four from GitHub at the commit pinned in it, each checked by SHA-256, installs them keeping the host's settings, and repairs and tests the host. `-Then Check` instead of `-Then Repair` only looks; add `-Restart` on a drained host. A new host also needs `-WebhookUrl` and `-WebhookToken`. `-App` with all five makes every host watch Teams, Outlook, Copilot, Snipping Tool and Photos - also one whose `config.json` was written before an app was added, or without one.
+
+```powershell
+# Install-M365AppsWatchdog.ps1 at a fixed commit - move both lines together
+$commit = '21ca03e999f4f19874dd87755df6b154545064d5'
+$sha256 = '8F97B17BBACDA5DD1BF5CA460945B2231A6E399D50061C22285EAFC0CAE762BC'
+$file   = Join-Path $env:TEMP 'Install-M365AppsWatchdog.ps1'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+Invoke-WebRequest "https://raw.githubusercontent.com/sjkanon/M365-Scripts/$commit/scripts/RDS/Install-M365AppsWatchdog.ps1" -OutFile $file -UseBasicParsing
+if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $sha256) { Remove-Item $file; throw 'SHA-256 does not match - not run' }
+Set-ExecutionPolicy -Scope Process Bypass -Force
+& $file -App Teams,Outlook,Copilot,SnippingTool,Photos -Then Repair -FetchPackages -Confirm:$false
+```
+
+**Parameters**
+
+| Parameter | Description |
+|-----------|-------------|
+| `-ComputerName` | Session hosts, e.g. `lem-avd-4,lem-avd-5,lem-avd-6`, over WinRM (default: this machine) |
+| `-Credential` | Credential for the remoting sessions |
+| `-WebhookUrl` / `-WebhookToken` | n8n webhook and token - needed on a host without a `config.json`, otherwise they replace what is there |
+| `-Account` / `-App` | Replace the accounts / apps in `config.json` |
+| `-IntervalMinutes` | How often the task runs (default: the interval of the existing task, else `30`) |
+| `-Then` | `None` (default), `Check` or `Repair` |
+| `-Restart` | With `-Then Repair`: restart a host when a restart is due and nobody is signed in |
+| `-StoreLatest` | With `-Then Repair`: `Repair-M365AppsHost.ps1 -StoreLatest` on each host. Only on the host itself (the paste block): over `-ComputerName` nobody can answer the Entra sign-in |
+| `-WorkingDir` | The watchdog's folder on the hosts (default: `C:\IT\AppWatchdog`) |
+
+**Examples**
+
+```powershell
+# Update the whole pool, keeping every host's webhook and settings, and look
+.\Install-M365AppsWatchdog.ps1 -ComputerName lem-avd-4,lem-avd-5,lem-avd-6 -Then Check -Confirm:$false
+
+# A new host
+.\Install-M365AppsWatchdog.ps1 -ComputerName lem-avd-7 -WebhookUrl 'https://n8n.example.com/webhook/m365-apps' -WebhookToken '<token>' -Confirm:$false
+
+# Update and repair the drained pool, restarting each host when that is due
+.\Install-M365AppsWatchdog.ps1 -ComputerName lem-avd-4,lem-avd-5,lem-avd-6 -Then Repair -Restart -Confirm:$false
+```
+
+**Notes**
+- Exit code `0` installed everywhere (and `-Then` healthy), `1` a host failed, `2` installed and healthy but a host needs a restart.
+- From a checkout it installs what is in the checkout: pull first. On its own (no checkout next to it) it installs the four scripts at the commit pinned in it - move that pin, and the one in the block above, when they change.
+- `-Install` registers the task again, so its first run is 2 minutes later.
