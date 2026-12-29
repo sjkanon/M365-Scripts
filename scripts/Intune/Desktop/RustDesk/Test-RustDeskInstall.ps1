@@ -23,10 +23,15 @@ Assert ((Get-FileHash "$work\rustdesk.msi").Hash -eq $asset.digest.Substring(7))
 $signature = Get-AuthenticodeSignature "$work\rustdesk.msi"
 Assert ($signature.Status -eq 'Valid') "handtekening van de MSI ($($signature.SignerCertificate.Subject))"
 
-$cert = New-SelfSignedCertificate -DnsName localhost -CertStoreLocation Cert:\LocalMachine\My -KeyExportPolicy Exportable
-Export-Certificate $cert -FilePath "$work\ca.cer" | Out-Null
-Import-Certificate "$work\ca.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-[IO.File]::WriteAllText("$work\tls.pem", $cert.ExportCertificatePem() + "`n" + [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert).ExportPkcs8PrivateKeyPem())
+$tlsKey = [Security.Cryptography.RSA]::Create(2048)
+$request = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=localhost', $tlsKey, 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+$san = [Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new()
+$san.AddDnsName('localhost')
+$request.CertificateExtensions.Add($san.Build())
+$cert = $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddHours(-1), [DateTimeOffset]::UtcNow.AddDays(1))
+[IO.File]::WriteAllText("$work\ca.cer", $cert.ExportCertificatePem())
+[IO.File]::WriteAllText("$work\tls.pem", $cert.ExportCertificatePem() + "`n" + $tlsKey.ExportPkcs8PrivateKeyPem())
+Import-Certificate -FilePath "$work\ca.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
 @'
 import http.server, ssl, sys
 class H(http.server.BaseHTTPRequestHandler):
