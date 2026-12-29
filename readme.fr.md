@@ -321,6 +321,7 @@ Scripts d'inscription des appareils, d'enregistrement Autopilot et de gestion de
 - **Desktop** — ajouter l'écran de verrouillage au menu Démarrer et au bureau ; définir le fond d'écran de l'entreprise via Intune :
   - [`Set-CorporateWallpaper.ps1`](scripts/Intune/Desktop/Background/Desktop/Set-CorporateWallpaper.ps1) — générique, réutilisable pour chaque client ; seul le bloc CONFIGURATION doit être adapté
   - [`Make-lockscreen.ps1`](scripts/Intune/Desktop/Background/Lockscreen/Make-lockscreen.ps1) — applique la même image d'entreprise comme écran de verrouillage Windows via PersonalizationCSP
+  - [`Deploy-RustDeskIntune.ps1`](scripts/Intune/Desktop/RustDesk/Deploy-RustDeskIntune.ps1) — RustDesk avec votre propre serveur comme assistance à distance de secours ; chaque appareil transmet son ID et son mot de passe chiffrés
   - Télécharge le fond d'écran depuis une URL publique ; compare le hachage SHA256 au fichier existant — l'ignore s'il est déjà à jour, l'applique s'il est nouveau ou modifié
   - Le flux de l'écran de verrouillage télécharge depuis Internet via `Invoke-WebRequest`, valide les en-têtes d'image (`jpg/png/bmp`), bloque les réponses HTML et normalise les URL GitHub blob/raw courantes
   - Applique via PersonalizationCSP (application MDM), WinAPI (immédiat), le registre HKCU (style) et le profil Default User (nouveaux comptes)
@@ -822,6 +823,7 @@ Chaque dossier a son propre [`readme.md`](readme.md) — cette arborescence est 
     │       │   ├── <a href="scripts/Intune/Desktop/Add%20Lockscreen%20to%20start%20and%20desktop/readme.fr.md">readme.md</a>
     │       │   ├── <a href="scripts/Intune/Desktop/Add%20Lockscreen%20to%20start%20and%20desktop/add-lock.ps1">add-lock.ps1</a>               ← raccourci « Lock Workstation » dans la barre des tâches
     │       │   └── <a href="scripts/Intune/Desktop/Add%20Lockscreen%20to%20start%20and%20desktop/add-shortcut-lock.ps1">add-shortcut-lock.ps1</a>
+    │       ├── <a href="scripts/Intune/Desktop/RustDesk/readme.fr.md">RustDesk/</a>                 ← assistance à distance de secours avec votre propre serveur
     │       └── <a href="scripts/Intune/Desktop/Background/readme.fr.md">Background/</a>
     │           ├── <a href="scripts/Intune/Desktop/Background/readme.fr.md">readme.md</a>
     │           ├── <a href="scripts/Intune/Desktop/Background/Desktop/readme.fr.md">Desktop/</a>
@@ -1030,6 +1032,11 @@ Ces scripts sont fournis en l'état. Testez toujours dans un environnement hors 
 ## Historique des versions
 
 > Remarque : les entrées plus anciennes peuvent faire référence à d'anciens noms de dossiers tels que [`Custom Scripts/`](scripts/Custom%20Scripts/readme.fr.md) et `Testing Scripts/`. Ces noms de chemins reflètent la structure du dépôt au moment de la modification concernée.
+
+### 2026-12-29
+| Modification |
+|--------------|
+| Nouveau : [`RustDesk/`](scripts/Intune/Desktop/RustDesk/readme.fr.md) déploie RustDesk avec votre propre serveur via Intune. Chaque appareil reçoit un mot de passe aléatoire et transmet ID et mot de passe chiffrés ; un workflow teste l'installeur sous Windows. Pas encore vérifié : un déploiement via un vrai tenant Intune. |
 
 ### 2026-12-10
 | Modification |

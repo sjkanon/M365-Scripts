@@ -18,6 +18,7 @@ Desktopaanpassingen die via Intune worden uitgerold: bedrijfsachtergrond + vergr
 | [`Add Lockscreen to start and desktop/`](Add%20Lockscreen%20to%20start%20and%20desktop/readme.nl.md) | Maakt een snelkoppeling "Lock Workstation" vast aan Start |
 | [`ClaudeDesktop/`](ClaudeDesktop/readme.nl.md) | Machinebrede uitrol van Claude Desktop, één script dat maandelijks draait om actueel te blijven |
 | [`CoworkPrerequisites/`](CoworkPrerequisites/readme.nl.md) | Vereisten voor Cowork aan de Windows-kant (`VirtualMachinePlatform`, Snel opstarten) — een eigen, losstaande Win32-app, niet gebundeld met Claude Desktop |
+| [`RustDesk/`](RustDesk/readme.nl.md) | RustDesk met je eigen server als reserve voor hulp op afstand; elk apparaat levert zijn ID en eigen wachtwoord versleuteld af |
 
 ## Scripts
 

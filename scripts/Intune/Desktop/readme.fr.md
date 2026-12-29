@@ -18,6 +18,7 @@ Personnalisation du poste de travail déployée via Intune : fond d'écran et é
 | [`Add Lockscreen to start and desktop/`](Add%20Lockscreen%20to%20start%20and%20desktop/readme.fr.md) | Épingle un raccourci « Lock Workstation » au menu Démarrer |
 | [`ClaudeDesktop/`](ClaudeDesktop/readme.fr.md) | Déploiement de Claude Desktop à l'échelle de la machine, un seul script exécuté chaque mois pour rester à jour |
 | [`CoworkPrerequisites/`](CoworkPrerequisites/readme.fr.md) | Prérequis Cowork côté Windows (`VirtualMachinePlatform`, démarrage rapide) — une application Win32 indépendante, non intégrée à Claude Desktop |
+| [`RustDesk/`](RustDesk/readme.fr.md) | RustDesk avec votre propre serveur comme assistance à distance de secours ; chaque appareil transmet son ID et son mot de passe chiffrés |
 
 ## Scripts
 

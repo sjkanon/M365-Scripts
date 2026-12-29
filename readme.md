@@ -321,6 +321,7 @@ Scripts for device enrollment, Autopilot registration, and compliance policy man
 - **Desktop** — deploy lockscreen to start and desktop; set corporate wallpaper via Intune:
   - [`Set-CorporateWallpaper.ps1`](scripts/Intune/Desktop/Background/Desktop/Set-CorporateWallpaper.ps1) — generic, reusable per customer; only the CONFIGURATION block needs updating
   - [`Make-lockscreen.ps1`](scripts/Intune/Desktop/Background/Lockscreen/Make-lockscreen.ps1) — applies the same corporate image as Windows lockscreen via PersonalizationCSP
+  - [`Deploy-RustDeskIntune.ps1`](scripts/Intune/Desktop/RustDesk/Deploy-RustDeskIntune.ps1) — RustDesk with your own server as backup remote support; each device delivers its ID and password encrypted
   - Downloads wallpaper from a public URL; compares SHA256 hash against existing file — skips if already up to date, applies if new or changed
   - Lockscreen flow downloads from internet via `Invoke-WebRequest`, validates image headers (`jpg/png/bmp`), blocks HTML responses, and normalizes common GitHub blob/raw URLs
   - Applies via PersonalizationCSP (MDM enforcement), WinAPI (immediate), HKCU registry (style), and Default User profile (new accounts)
@@ -822,6 +823,7 @@ Every folder has its own [`readme.md`](readme.md) — this tree is a map; follow
     │       │   ├── <a href="scripts/Intune/Desktop/Add%20Lockscreen%20to%20start%20and%20desktop/readme.md">readme.md</a>
     │       │   ├── <a href="scripts/Intune/Desktop/Add%20Lockscreen%20to%20start%20and%20desktop/add-lock.ps1">add-lock.ps1</a>               ← taskbar "Lock Workstation" shortcut
     │       │   └── <a href="scripts/Intune/Desktop/Add%20Lockscreen%20to%20start%20and%20desktop/add-shortcut-lock.ps1">add-shortcut-lock.ps1</a>
+    │       ├── <a href="scripts/Intune/Desktop/RustDesk/readme.md">RustDesk/</a>                 ← backup remote support with your own server
     │       └── <a href="scripts/Intune/Desktop/Background/readme.md">Background/</a>
     │           ├── <a href="scripts/Intune/Desktop/Background/readme.md">readme.md</a>
     │           ├── <a href="scripts/Intune/Desktop/Background/Desktop/readme.md">Desktop/</a>
@@ -1030,6 +1032,11 @@ These scripts are provided as-is. Always test in a non-production environment be
 ## Version History
 
 > Note: Older entries can reference historical folder names such as [`Custom Scripts/`](scripts/Custom%20Scripts/readme.md) and `Testing Scripts/`. These path names reflect the repository structure at the time of that change.
+
+### 2026-12-29
+| Change |
+|--------|
+| New: [`RustDesk/`](scripts/Intune/Desktop/RustDesk/readme.md) rolls out RustDesk with your own server through Intune. Every device gets a random password and delivers ID and password encrypted; a workflow tests the installer on Windows. Not yet verified: a rollout through a live Intune tenant. |
 
 ### 2026-12-10
 | Change |

@@ -4,7 +4,7 @@
 
 Every script in this repository, A-Z, with the folder it lives in. Use your browser's find (Ctrl+F) — this page exists so you do not have to guess which workload folder a script is under.
 
-201 scripts across 57 folders. Regenerate with `pwsh -File scripts/Startup/Update-ScriptIndex.ps1` after adding, renaming or removing one.
+206 scripts across 58 folders. Regenerate with `pwsh -File scripts/Startup/Update-ScriptIndex.ps1` after adding, renaming or removing one.
 
 > Looking for what a category contains rather than a specific script? Start at the [folder overview](readme.md).
 
@@ -41,10 +41,12 @@ Every script in this repository, A-Z, with the folder it lives in. Use your brow
 | [`Deploy-CoworkPrerequisitesIntune.ps1`](Intune/Desktop/CoworkPrerequisites/Deploy-CoworkPrerequisitesIntune.ps1) | [`Intune/Desktop/CoworkPrerequisites/`](Intune/Desktop/CoworkPrerequisites/readme.md) | Deploy-script voor de Cowork Windows-vereisten (VirtualMachinePlatform + Fast Startup) als eigen, onafhankelijke Intune Win32-app — los van Claude Desktop zelf. |
 | [`Deploy-Officecolors.ps1`](Custom%20Scripts/Intune/Desktop/Office%20Themes/Deploy-Officecolors.ps1) | [`Custom Scripts/Intune/Desktop/Office Themes/`](Custom%20Scripts/Intune/Desktop/Office%20Themes/readme.md) | Download an Office color scheme (.xml) and install it for the signed-in user. |
 | [`Deploy-OfficeTheme.ps1`](Custom%20Scripts/Intune/Desktop/Deploy-OfficeTheme.ps1) | [`Custom Scripts/Intune/Desktop/`](Custom%20Scripts/Intune/Desktop/readme.md) | Download an Office theme (.thmx) and install it for the signed-in user. |
+| [`Deploy-RustDeskIntune.ps1`](Intune/Desktop/RustDesk/Deploy-RustDeskIntune.ps1) | [`Intune/Desktop/RustDesk/`](Intune/Desktop/RustDesk/readme.md) | Zet RustDesk met een eigen server als verplichte Win32-app in Intune; elk apparaat levert zijn RustDesk-ID en een eigen willekeurig wachtwoord versleuteld af. |
 | [`detect-audiodevices.ps1`](Device/audio/detect-audiodevices.ps1) | [`Device/audio/`](Device/audio/readme.md) | Audio Device Detection Script |
 | [`Detect-ClaudeDesktop-Intune.ps1`](Intune/Desktop/ClaudeDesktop/Detect-ClaudeDesktop-Intune.ps1) | [`Intune/Desktop/ClaudeDesktop/`](Intune/Desktop/ClaudeDesktop/readme.md) | Intune Win32-app custom detection script voor Claude Desktop. |
 | [`Detect-CoworkPrerequisites-Intune.ps1`](Intune/Desktop/CoworkPrerequisites/Detect-CoworkPrerequisites-Intune.ps1) | [`Intune/Desktop/CoworkPrerequisites/`](Intune/Desktop/CoworkPrerequisites/readme.md) | Intune Win32-app custom detection script voor de Cowork Windows-vereisten (VirtualMachinePlatform + onderliggende HCS-services), los van Claude Desktop zelf. |
 | [`Detect-DiskCleanupIntune.ps1`](Intune/DiskCleanup/Detect-DiskCleanupIntune.ps1) | [`Intune/DiskCleanup/`](Intune/DiskCleanup/readme.md) | Intune Win32-app custom detection script voor de C:-schijf cleanup. |
+| [`Detect-RustDesk-Intune.ps1`](Intune/Desktop/RustDesk/Detect-RustDesk-Intune.ps1) | [`Intune/Desktop/RustDesk/`](Intune/Desktop/RustDesk/readme.md) | Intune Win32-app custom detection script voor RustDesk met een eigen server. |
 | [`Detect-StuckWin32AppEnforcement.ps1`](Intune/Detect-StuckWin32AppEnforcement.ps1) | [`Intune/`](Intune/readme.md) | Intune Remediation detection script - finds Win32 apps stuck behind Intune's GRS retry cooldown on this device. |
 | [`Disable-CredentialManagerVault.ps1`](TenantOnboarding/DeviceConfig/Disable-CredentialManagerVault.ps1) | [`TenantOnboarding/DeviceConfig/`](TenantOnboarding/DeviceConfig/readme.md) | Disable Windows Credential Manager's local storage of passwords and credentials. |
 | [`Disable-internalmic.ps1`](Device/audio/Disable-internalmic.ps1) | [`Device/audio/`](Device/audio/readme.md) | Disable Internal Microphone Script |
@@ -90,6 +92,7 @@ Every script in this repository, A-Z, with the folder it lives in. Use your brow
 | [`Install-M365AppsWatchdog.ps1`](RDS/Install-M365AppsWatchdog.ps1) | [`RDS/`](RDS/readme.md) | Install or update the M365 app watchdog on one or more session hosts from this checkout - keeping each host's settings - and optionally check or repair them st… |
 | [`Install-Modules.ps1`](Startup/Install-Modules.ps1) | [`Startup/`](Startup/readme.md) | Bootstrap script to install and import all required modules for M365-Scripts. |
 | [`Install-Printer.ps1`](Device/Printer/Install-Printer.ps1) | [`Device/Printer/`](Device/Printer/readme.md) | Install printer drivers and printers as described in a JSON file, with the drivers downloaded from a GitHub repository. Supports -WhatIf and -CheckOnly. |
+| [`Install-RustDesk-Intune.ps1`](Intune/Desktop/RustDesk/Install-RustDesk-Intune.ps1) | [`Intune/Desktop/RustDesk/`](Intune/Desktop/RustDesk/readme.md) | Intune Win32-app install script voor RustDesk met een eigen server (machine-breed, onbemand). |
 | [`Install-ScheduledTask.ps1`](Intune/iOS-Compliance-Updater/Install-ScheduledTask.ps1) | [`Intune/iOS-Compliance-Updater/`](Intune/iOS-Compliance-Updater/readme.md) | Registers the Intune iOS Compliance Updater as a Windows scheduled task. |
 | [`Install-SharePointStructure.ps1`](SharePoint/Provisioning/Install-SharePointStructure.ps1) | [`SharePoint/Provisioning/`](SharePoint/Provisioning/readme.md) | Build the whole SharePoint structure in one run: app registration, metadata model, libraries, permissions, views and a verification pass. Supports -WhatIf. |
 | [`Install-Win32AppPackage.ps1`](TenantOnboarding/AppDeployment/Install-Win32AppPackage.ps1) | [`TenantOnboarding/AppDeployment/`](TenantOnboarding/AppDeployment/readme.md) | Download a zipped PSAppDeployToolkit (or similar) package and run its silent install. |
@@ -192,6 +195,7 @@ Every script in this repository, A-Z, with the folder it lives in. Use your brow
 | [`Test-PowerShellSyntax.ps1`](Startup/Test-PowerShellSyntax.ps1) | [`Startup/`](Startup/readme.md) | Parse PowerShell files and report syntax errors, without running any of them. |
 | [`Test-RDSDiagnostics.ps1`](RDS/Test-RDSDiagnostics.ps1) | [`RDS/`](RDS/readme.md) | Diagnose why users cannot log in to an RDP server or RD Web Access server. |
 | [`Test-RequiredModules.ps1`](Startup/Test-RequiredModules.ps1) | [`Startup/`](Startup/readme.md) | Reports modules that scripts load but RequiredModules.psd1 does not list. |
+| [`Test-RustDeskInstall.ps1`](Intune/Desktop/RustDesk/Test-RustDeskInstall.ps1) | [`Intune/Desktop/RustDesk/`](Intune/Desktop/RustDesk/readme.md) | Test van de RustDesk-installer op een wegwerp-Windows (GitHub Actions): installeren, afleveren, detectie, verwijderen. |
 | [`Test-SharedMailboxSignIn.ps1`](Office365Toolkit/Security/Test-SharedMailboxSignIn.ps1) | [`Office365Toolkit/Security/`](Office365Toolkit/Security/readme.md) | Report (and optionally block) direct interactive sign-in to shared mailboxes. |
 | [`Test-SharePointAccessScripts.ps1`](SharePoint/Test-SharePointAccessScripts.ps1) | [`SharePoint/`](SharePoint/readme.md) | Verify Get-SharePointPermissionsReport.ps1 and Revoke-SharePointUserAccess.ps1 without touching a tenant. |
 | [`Test-SharePointSharingConfig.ps1`](PatronToolkit/SharePoint/Test-SharePointSharingConfig.ps1) | [`PatronToolkit/SharePoint/`](PatronToolkit/SharePoint/readme.md) | Report SharePoint Online tenant sharing configuration and (optionally) external users. |
@@ -203,6 +207,7 @@ Every script in this repository, A-Z, with the folder it lives in. Use your brow
 | [`Uninstall-ClaudeDesktop-Intune.ps1`](Intune/Desktop/ClaudeDesktop/Uninstall-ClaudeDesktop-Intune.ps1) | [`Intune/Desktop/ClaudeDesktop/`](Intune/Desktop/ClaudeDesktop/readme.md) | Intune Win32-app uninstall script voor Claude Desktop. |
 | [`Uninstall-CoworkPrerequisites-Intune.ps1`](Intune/Desktop/CoworkPrerequisites/Uninstall-CoworkPrerequisites-Intune.ps1) | [`Intune/Desktop/CoworkPrerequisites/`](Intune/Desktop/CoworkPrerequisites/readme.md) | Intune Win32-app uninstall script voor de Cowork Windows-vereisten. |
 | [`Uninstall-MicrosoftOffice.ps1`](TenantOnboarding/DeviceConfig/Uninstall-MicrosoftOffice.ps1) | [`TenantOnboarding/DeviceConfig/`](TenantOnboarding/DeviceConfig/readme.md) | Silently uninstall Microsoft Office (Click-to-Run) from a device. |
+| [`Uninstall-RustDesk-Intune.ps1`](Intune/Desktop/RustDesk/Uninstall-RustDesk-Intune.ps1) | [`Intune/Desktop/RustDesk/`](Intune/Desktop/RustDesk/readme.md) | Intune Win32-app uninstall script voor RustDesk. |
 | [`Update-BreakGlassAdminPassword.ps1`](TenantOnboarding/MultiTenant/Update-BreakGlassAdminPassword.ps1) | [`TenantOnboarding/MultiTenant/`](TenantOnboarding/MultiTenant/readme.md) | Rotate the password of a named break-glass admin account, in one tenant or across all GDAP customers. |
 | [`Update-iOSCompliancePolicy.ps1`](Intune/iOS-Compliance-Updater/Update-iOSCompliancePolicy.ps1) | [`Intune/iOS-Compliance-Updater/`](Intune/iOS-Compliance-Updater/readme.md) | Automatically updates the minimum iOS version in an Intune compliance policy. |
 | [`Update-Modules.ps1`](Startup/Update-Modules.ps1) | [`Startup/`](Startup/readme.md) | Controleert en update de PowerShell modules van deze repo, en daarna desgewenst alle andere. |

@@ -1,0 +1,23 @@
+name: RustDesk-installer (Windows)
+
+on:
+  push:
+    paths:
+      - 'scripts/Intune/Desktop/RustDesk/**.ps1'
+      - '.github/workflows/rustdesk-installer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installeren:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Installeren, afleveren, detecteren en verwijderen
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./scripts/Intune/Desktop/RustDesk/Test-RustDeskInstall.ps1

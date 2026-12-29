@@ -2,6 +2,12 @@ M365-Scripts — projectlog
 ===========================
 Nieuwste bovenaan. Per wijziging: datum, onderwerp, wat/waarom, bestanden, commit.
 
+2026-12-29 — RustDesk met eigen server als Intune-app
+  - Waarom: reserve voor hulp op afstand; elk apparaat levert ID en een eigen wachtwoord versleuteld af.
+  - Bestanden: scripts/Intune/Desktop/RustDesk/ (Deploy, Install, Uninstall, Detect, Test),
+    .github/workflows/rustdesk-installer.yml (test op Windows, met een nagemaakt ontvangstpunt).
+  - Niet getest: een uitrol via Intune zelf.
+
 2026-12-10 — Install-Printer: alleen drivers uitrollen, voor Point and Print (printserver, Envoy)
   - Waarom: na KB5005652 mag een gewone gebruiker geen printerdriver installeren via Point and
     Print. Bij koppelen van een gedeelde printer (zelf, aanmeldscript of Envoy) moet de driver er

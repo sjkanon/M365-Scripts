@@ -321,6 +321,7 @@ Scripts voor apparaatinschrijving, Autopilot-registratie en beheer van complianc
 - **Desktop** — vergrendelscherm aan Start en bureaublad toevoegen; bedrijfsachtergrond instellen via Intune:
   - [`Set-CorporateWallpaper.ps1`](scripts/Intune/Desktop/Background/Desktop/Set-CorporateWallpaper.ps1) — generiek, herbruikbaar per klant; alleen het CONFIGURATION-blok moet worden aangepast
   - [`Make-lockscreen.ps1`](scripts/Intune/Desktop/Background/Lockscreen/Make-lockscreen.ps1) — past dezelfde bedrijfsafbeelding toe als Windows-vergrendelscherm via PersonalizationCSP
+  - [`Deploy-RustDeskIntune.ps1`](scripts/Intune/Desktop/RustDesk/Deploy-RustDeskIntune.ps1) — RustDesk met je eigen server als reserve voor hulp op afstand; elk apparaat levert ID en wachtwoord versleuteld af
   - Downloadt de achtergrond van een openbare URL; vergelijkt de SHA256-hash met het bestaande bestand — slaat over als hij al actueel is, past toe als hij nieuw of gewijzigd is
   - De vergrendelschermflow downloadt van internet via `Invoke-WebRequest`, valideert afbeeldingsheaders (`jpg/png/bmp`), blokkeert HTML-antwoorden en normaliseert gangbare GitHub-blob/raw-URL's
   - Past toe via PersonalizationCSP (MDM-afdwinging), WinAPI (direct), HKCU-register (stijl) en het Default User-profiel (nieuwe accounts)
@@ -822,6 +823,7 @@ Elke map heeft een eigen [`readme.md`](readme.md) — deze boom is een plattegro
     │       │   ├── <a href="scripts/Intune/Desktop/Add%20Lockscreen%20to%20start%20and%20desktop/readme.nl.md">readme.md</a>
     │       │   ├── <a href="scripts/Intune/Desktop/Add%20Lockscreen%20to%20start%20and%20desktop/add-lock.ps1">add-lock.ps1</a>               ← snelkoppeling "Lock Workstation" op de taakbalk
     │       │   └── <a href="scripts/Intune/Desktop/Add%20Lockscreen%20to%20start%20and%20desktop/add-shortcut-lock.ps1">add-shortcut-lock.ps1</a>
+    │       ├── <a href="scripts/Intune/Desktop/RustDesk/readme.nl.md">RustDesk/</a>                 ← reserve voor hulp op afstand met je eigen server
     │       └── <a href="scripts/Intune/Desktop/Background/readme.nl.md">Background/</a>
     │           ├── <a href="scripts/Intune/Desktop/Background/readme.nl.md">readme.md</a>
     │           ├── <a href="scripts/Intune/Desktop/Background/Desktop/readme.nl.md">Desktop/</a>
@@ -1030,6 +1032,11 @@ Deze scripts worden geleverd zoals ze zijn. Test altijd in een niet-productieomg
 ## Versiegeschiedenis
 
 > Opmerking: oudere vermeldingen kunnen verwijzen naar historische mapnamen zoals [`Custom Scripts/`](scripts/Custom%20Scripts/readme.nl.md) en `Testing Scripts/`. Die padnamen geven de structuur van de repository weer op het moment van die wijziging.
+
+### 2026-12-29
+| Wijziging |
+|-----------|
+| Nieuw: [`RustDesk/`](scripts/Intune/Desktop/RustDesk/readme.nl.md) rolt RustDesk met je eigen server uit via Intune. Elk apparaat krijgt een willekeurig wachtwoord en levert ID en wachtwoord versleuteld af; een workflow test de installer op Windows. Nog niet gecontroleerd: een uitrol via een echte Intune-tenant. |
 
 ### 2026-12-10
 | Wijziging |
