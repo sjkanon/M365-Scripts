@@ -92,7 +92,8 @@ function Invoke-RustDesk {
             try { $proc.Kill() } catch { }
             throw "rustdesk.exe $($Arguments[0]) reageerde niet binnen $TimeoutSeconds seconden."
         }
-        return ([string](Get-Content -Path $out -Raw)).Trim()
+        # Leeg bestand: Get-Content geeft dan niets terug, ook niet na [string]; daarom aanhalingstekens
+        return "$(Get-Content -Path $out -Raw)".Trim()
     } finally { Remove-Item -Path $out -Force -ErrorAction SilentlyContinue }
 }
 
