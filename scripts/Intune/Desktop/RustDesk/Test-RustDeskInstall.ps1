@@ -54,7 +54,17 @@ try {
     Assert ($LASTEXITCODE -eq 1) 'detectie vooraf: niet aanwezig'
     $passwords = foreach ($run in 1, 2) {
         & $ps51 -NoProfile -ExecutionPolicy Bypass -File "$work\Install-RustDesk-Intune.ps1" | Out-Host
-        Assert ($LASTEXITCODE -eq 0) "installatie, ronde $run"
+        $installed = $LASTEXITCODE -eq 0
+        if (-not $installed) {
+            Write-Host '--- diagnose'
+            Get-CimInstance Win32_Process -Filter "Name='rustdesk.exe'" | ForEach-Object { Write-Host "sessie $($_.SessionId): $($_.CommandLine)" }
+            Get-Service RustDesk | Out-Host
+            $exe = "$env:ProgramFiles\RustDesk\rustdesk.exe"
+            foreach ($a in '--version', '--get-id', '--option custom-rendezvous-server') { Write-Host "$a => [$(& $exe ($a -split ' ') 2>&1 | Out-String)]" }
+            Get-ChildItem "$env:SystemRoot\ServiceProfiles\LocalService\AppData\Roaming\RustDesk", "$env:APPDATA\RustDesk" -Recurse -File -ErrorAction SilentlyContinue |
+                ForEach-Object { Write-Host "$($_.FullName) $($_.Length)"; if ($_.Extension -eq '.log') { Get-Content $_.FullName -Tail 15 | Out-Host } }
+        }
+        Assert $installed "installatie, ronde $run"
         $report = Get-Content "$work\reports.txt" | Select-Object -Last 1 | ConvertFrom-Json
         $plain = [Text.Encoding]::UTF8.GetString($rsa.Decrypt([Convert]::FromBase64String($report.data), [Security.Cryptography.RSAEncryptionPadding]::OaepSHA1)) | ConvertFrom-Json
         Assert ($report.pc -eq $env:COMPUTERNAME -and $plain.id -match '^\d{6,}$' -and $plain.ww.Length -eq 24) 'melding bevat pc, ID en wachtwoord'

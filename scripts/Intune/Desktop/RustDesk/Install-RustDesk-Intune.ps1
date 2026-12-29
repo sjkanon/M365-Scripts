@@ -138,9 +138,9 @@ try {
         try {
             Set-RustDeskOption -Exe $exe -Name 'custom-rendezvous-server' -Value $config.Server
             $applied = $true
-        } catch { Start-Sleep -Seconds 3 }
+        } catch { $lastError = $_.Exception.Message; Start-Sleep -Seconds 3 }
     }
-    if (-not $applied) { throw 'De RustDesk-service neemt geen instellingen aan.' }
+    if (-not $applied) { throw "De RustDesk-service neemt geen instellingen aan: $lastError" }
     Set-RustDeskOption -Exe $exe -Name 'key' -Value $config.ServerKey
     Set-RustDeskOption -Exe $exe -Name 'verification-method' -Value 'use-permanent-password'
     Set-RustDeskOption -Exe $exe -Name 'approve-mode' -Value 'password'
